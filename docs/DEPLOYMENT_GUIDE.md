@@ -4,6 +4,13 @@
 nusxasi yo‘q; bepul server 15 daqiqa harakatsizlikdan keyin uxlaydi (birinchi so‘rov ~1 daqiqa).
 Server O‘zbekistondan tashqarida, ma’lumotni mahalliy saqlash talabini yurist bilan tekshiring.
 
+## Eng oson yo‘l (test uchun, faqat Render)
+1. https://render.com/deploy?repo=https://github.com/maqsudbey7/medFlow sahifasini oching.
+2. GitHub orqali kiring.
+3. Klinika nomi, email va vaqtinchalik parol (kamida 10 belgi) kiriting, **Apply** ni bosing.
+4. Tayyor bo‘lgach Render bergan `https://....onrender.com` manzilini oching. Netlify shart emas.
+
+# Alternativa: sayt Netlify'da
 ## 1. Render
 1. https://render.com da hisob oching, GitHub hisobini ulang.
 2. **New → Blueprint**, shu repozitoriyni tanlang (`render.yaml` o‘qiladi).

@@ -8,11 +8,11 @@ databases:
     postgresMajorVersion: "17"
 services:
   - type: web
-    name: medflow-api
+    name: medflow
     runtime: docker
+    dockerfilePath: ./Dockerfile
     plan: free
     region: frankfurt
-    rootDir: backend
     healthCheckPath: /api/v1/health
     envVars:
       - key: MEDFLOW_OWNER_DATABASE_URL

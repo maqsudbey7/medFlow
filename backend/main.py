@@ -12,6 +12,7 @@ from config import get_settings
 from database import engine
 from routers import auth, clinic, operations, patients, scheduling
 from utils.errors import AppError
+from web import mount_web
 
 logger = logging.getLogger("medflow")
 logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -76,3 +77,6 @@ def health():
 
 
 app.include_router(api)
+
+if get_settings().static_dir:  # must stay last: it catches every other path
+    mount_web(app, get_settings().static_dir)

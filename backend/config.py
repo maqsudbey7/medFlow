@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     login_max_failures: int = 5
     login_max_failures_per_ip: int = 30
     login_window_minutes: int = 15
+    static_dir: str | None = None  # built frontend; set in the single-service image
     login_max_failures_per_email: int = 20
 
     @field_validator("database_url", "owner_database_url")

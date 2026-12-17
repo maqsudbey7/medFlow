@@ -39,3 +39,31 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm audit --audit-level=high
+  image:
+    # Builds the deployment image and starts it the way the host does.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: {POSTGRES_PASSWORD: ci-only}
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t medflow .
+      - run: |
+          docker run -d --name app --network host \
+            -e MEDFLOW_OWNER_DATABASE_URL=postgres://postgres:ci-only@127.0.0.1:5432/postgres \
+            -e MEDFLOW_DATABASE_URL=postgres://postgres:ci-only@127.0.0.1:5432/postgres \
+            -e MEDFLOW_APP_PASSWORD=ci-only-app \
+            -e MEDFLOW_FIRST_OWNER_EMAIL=ci@demo.example.com \
+            -e MEDFLOW_FIRST_OWNER_PASSWORD=ci-only-password \
+            medflow
+          for i in $(seq 30); do curl -sf http://127.0.0.1:8000/api/v1/health && break; sleep 2; done
+          curl -sf http://127.0.0.1:8000/api/v1/health
+          curl -sf http://127.0.0.1:8000/patients | grep -q 'id="root"'
+          curl -sf -o /dev/null -X POST -H 'Content-Type: application/json' \
+            -d '{"email":"ci@demo.example.com","password":"ci-only-password"}' \
+            http://127.0.0.1:8000/api/v1/auth/login
+      - if: failure()
+        run: docker logs app
