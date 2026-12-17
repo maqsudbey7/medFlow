@@ -1,0 +1,41 @@
+name: ci
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: {POSTGRES_PASSWORD: ci-only}
+        ports: ["54329:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    env:
+      PGSUPERPASSWORD: ci-only
+      MEDFLOW_OWNER_PASSWORD: ci-only
+      MEDFLOW_APP_PASSWORD: ci-only
+      MEDFLOW_DATABASE_URL: postgresql+psycopg://medflow_app:ci-only@127.0.0.1:54329/medflow
+      MEDFLOW_OWNER_DATABASE_URL: postgresql+psycopg://medflow_owner:ci-only@127.0.0.1:54329/medflow
+    defaults:
+      run: {working-directory: backend}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.14"}
+      - run: pip install -r requirements-dev.txt
+      - run: python bootstrap_db.py
+      - run: pytest -q
+      - run: pip-audit -r requirements.txt
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run: {working-directory: frontend}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=high

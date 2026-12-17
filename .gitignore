@@ -1,7 +1,9 @@
 .env
-.env.*
-!.env.example
-node_modules/
-site/
-__pycache__/
 .venv/
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+data/
+*.log
+dev-credentials.txt

@@ -1,0 +1,38 @@
+# Local development only (no TLS). See docs/DEPLOYMENT_GUIDE.md before any server use.
+# Set MEDFLOW_*_PASSWORD and PGSUPERPASSWORD in .env (URL-safe characters).
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${PGSUPERPASSWORD:?set in .env}
+    ports: ["127.0.0.1:54329:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 3s
+      retries: 20
+  migrate:
+    build: ./backend
+    command: sh -c "python bootstrap_db.py && alembic upgrade head"
+    environment: &owner
+      PGHOST: db
+      PGPORT: "5432"
+      PGSUPERPASSWORD: ${PGSUPERPASSWORD}
+      MEDFLOW_OWNER_PASSWORD: ${MEDFLOW_OWNER_PASSWORD}
+      MEDFLOW_APP_PASSWORD: ${MEDFLOW_APP_PASSWORD}
+      MEDFLOW_DATABASE_URL: postgresql+psycopg://medflow_app:${MEDFLOW_APP_PASSWORD}@db:5432/medflow
+      MEDFLOW_OWNER_DATABASE_URL: postgresql+psycopg://medflow_owner:${MEDFLOW_OWNER_PASSWORD}@db:5432/medflow
+    depends_on:
+      db: {condition: service_healthy}
+  api:
+    command: uvicorn main:app --host 0.0.0.0 --port 8000
+    build: ./backend
+    environment:
+      MEDFLOW_DATABASE_URL: postgresql+psycopg://medflow_app:${MEDFLOW_APP_PASSWORD}@db:5432/medflow
+      MEDFLOW_ENVIRONMENT: development
+      MEDFLOW_COOKIE_SECURE: "false"
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+volumes:
+  pgdata:

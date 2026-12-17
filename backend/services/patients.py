@@ -1,0 +1,174 @@
+import uuid
+
+from sqlalchemy import func, or_, select, text, update
+from sqlalchemy.orm import Session
+
+from models import Branch, Patient, PatientAllergy
+from schemas import AllergyIn, PatientCreate, PatientUpdate
+from services import audit
+from services.access import Principal
+from utils.errors import AppError, forbidden, not_found
+
+
+def _scoped(principal: Principal, permission: str = "patients.view"):
+    statement = select(Patient)
+    branches = principal.grants.get(permission, set())
+    return statement if branches is None else statement.where(Patient.branch_id.in_(branches))
+
+
+def get(db: Session, principal: Principal, patient_id: uuid.UUID,
+        permission: str = "patients.view", lock: bool = False) -> Patient:
+    statement = _scoped(principal, permission).where(Patient.id == patient_id)
+    if lock:
+        statement = statement.with_for_update()
+    patient = db.scalar(statement)
+    if not patient:  # same answer for "missing" and "not yours"
+        raise not_found()
+    return patient
+
+
+def search(db: Session, principal: Principal, query: str, archived: bool, page: int,
+           page_size: int) -> tuple[list[Patient], int]:
+    statement = _scoped(principal).where(
+        Patient.archived_at.is_not(None) if archived else Patient.archived_at.is_(None))
+    query = query.strip()
+    if query:
+        like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        conditions = [(Patient.last_name + " " + Patient.first_name).ilike(like),
+                      (Patient.first_name + " " + Patient.last_name).ilike(like)]
+        digits = "".join(c for c in query if c in "0123456789")
+        if digits and not any(c.isalpha() for c in query):
+            if len(digits) >= 4:
+                conditions.append(Patient.phone.like(f"%{digits}%"))
+            if len(digits) <= 9:
+                conditions.append(Patient.card_number == int(digits))
+        statement = statement.where(or_(*conditions))
+    total = db.scalar(select(func.count()).select_from(statement.subquery()))
+    items = db.scalars(statement.order_by(Patient.last_name, Patient.first_name, Patient.id)
+                       .limit(page_size).offset((page - 1) * page_size)).all()
+    return list(items), total
+
+
+def _check_branch(db: Session, principal: Principal, permission: str, branch_id: uuid.UUID):
+    if not principal.covers(permission, branch_id):
+        raise forbidden("branch_not_allowed")
+    branch = db.get(Branch, branch_id)  # RLS hides other clinics' branches
+    if not branch or not branch.is_active:
+        raise AppError(400, "invalid_branch")
+
+
+def _duplicates(db: Session, data: PatientCreate) -> list[Patient]:
+    conditions = [Patient.phone == data.phone]
+    if data.birth_date:
+        conditions.append(
+            (func.lower(Patient.last_name) == data.last_name.lower())
+            & (func.lower(Patient.first_name) == data.first_name.lower())
+            & (Patient.birth_date == data.birth_date))
+    return list(db.scalars(select(Patient).where(or_(*conditions)).limit(10)))
+
+
+def create(db: Session, principal: Principal, data: PatientCreate) -> Patient:
+    _check_branch(db, principal, "patients.create", data.branch_id)
+    if not data.confirm_duplicate:
+        # Serialise registrations per clinic so two parallel requests cannot both pass.
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+                   {"k": f"patient:{principal.clinic_id}"})
+        matches = _duplicates(db, data)
+        if matches:
+            visible = [p for p in matches if principal.has("patients.view", p.branch_id)]
+            raise AppError(409, "possible_duplicate", {
+                "candidates": [{"id": str(p.id), "card_number": p.card_number,
+                                "name": f"{p.last_name} {p.first_name}"} for p in visible],
+                "hidden_matches": len(matches) - len(visible)})
+    # Row lock on the clinic makes card numbers unique and sequential.
+    number = db.execute(text(
+        "UPDATE clinics SET next_card_number = next_card_number + 1 WHERE id = :c "
+        "RETURNING next_card_number - 1"), {"c": principal.clinic_id}).scalar_one()
+    patient = Patient(id=uuid.uuid4(), clinic_id=principal.clinic_id, card_number=number,
+                      created_by=principal.user_id,
+                      **data.model_dump(exclude={"confirm_duplicate"}))
+    db.add(patient)
+    db.flush()
+    audit.record(db, principal, "patient.created", "patient", patient.id,
+                 duplicate_confirmed=data.confirm_duplicate)
+    db.commit()
+    db.refresh(patient)
+    return patient
+
+
+def _check_version(patient: Patient, version: int) -> None:
+    if patient.version != version:
+        raise AppError(409, "version_conflict")
+
+
+def edit(db: Session, principal: Principal, patient_id: uuid.UUID, data: PatientUpdate) -> Patient:
+    patient = get(db, principal, patient_id, "patients.edit", lock=True)
+    _check_version(patient, data.version)
+    if data.branch_id != patient.branch_id:
+        _check_branch(db, principal, "patients.edit", data.branch_id)
+    changes = {}
+    for field, value in data.model_dump(exclude={"version"}).items():
+        old = getattr(patient, field)
+        if old != value:
+            changes[field] = [None if old is None else str(old),
+                              None if value is None else str(value)]
+            setattr(patient, field, value)
+    if changes:
+        patient.version += 1
+        patient.updated_at = func.now()
+        audit.record(db, principal, "patient.updated", "patient", patient.id, changes=changes)
+    db.commit()
+    db.refresh(patient)
+    return patient
+
+
+def set_archived(db: Session, principal: Principal, patient_id: uuid.UUID, archived: bool,
+                 version: int) -> Patient:
+    patient = get(db, principal, patient_id, "patients.archive", lock=True)
+    _check_version(patient, version)
+    patient.archived_at = func.now() if archived else None
+    patient.version += 1
+    patient.updated_at = func.now()
+    audit.record(db, principal, "patient.archived" if archived else "patient.restored",
+                 "patient", patient.id)
+    db.commit()
+    db.refresh(patient)
+    return patient
+
+
+def list_allergies(db: Session, principal: Principal, patient_id: uuid.UUID):
+    patient = get(db, principal, patient_id, "medical.view")
+    rows = db.scalars(select(PatientAllergy).where(PatientAllergy.patient_id == patient.id)
+                      .order_by(PatientAllergy.created_at)).all()
+    audit.record(db, principal, "medical.viewed", "patient", patient.id)
+    db.commit()
+    return rows
+
+
+def add_allergy(db: Session, principal: Principal, patient_id: uuid.UUID, data: AllergyIn):
+    patient = get(db, principal, patient_id, "medical.edit")
+    allergy = PatientAllergy(id=uuid.uuid4(), clinic_id=principal.clinic_id,
+                             patient_id=patient.id, created_by=principal.user_id,
+                             **data.model_dump())
+    db.add(allergy)
+    audit.record(db, principal, "medical.allergy_added", "patient", patient.id,
+                 allergy_id=str(allergy.id))
+    db.commit()
+    db.refresh(allergy)
+    return allergy
+
+
+def retract_allergy(db: Session, principal: Principal, patient_id: uuid.UUID,
+                    allergy_id: uuid.UUID, reason: str):
+    """Corrections never delete: the original entry stays with who, when and why."""
+    patient = get(db, principal, patient_id, "medical.edit")
+    done = db.execute(update(PatientAllergy).where(
+        PatientAllergy.id == allergy_id, PatientAllergy.patient_id == patient.id,
+        PatientAllergy.retracted_at.is_(None),
+    ).values(retracted_at=func.now(), retracted_by=principal.user_id, retraction_reason=reason))
+    if done.rowcount != 1:
+        raise not_found()
+    audit.record(db, principal, "medical.allergy_retracted", "patient", patient.id,
+                 allergy_id=str(allergy_id), reason=reason)
+    db.commit()
+    return db.get(PatientAllergy, allergy_id, populate_existing=True)
