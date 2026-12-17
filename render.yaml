@@ -23,6 +23,8 @@ services:
         generateValue: true
       - key: MEDFLOW_ENVIRONMENT   # test site. Production: separate database, no demo.
         value: demo
+      - key: MEDFLOW_TRUSTED_PROXY_HOPS   # measured on Render: client + 2 proxies (xff_hops in logs)
+        value: "3"
       - key: MEDFLOW_DEMO   # public demo logins (password = login). Remove before real use.
         value: "true"
       - key: MEDFLOW_FIRST_CLINIC
