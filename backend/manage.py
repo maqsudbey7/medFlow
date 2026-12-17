@@ -11,6 +11,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from config import ROOT, get_settings
+from services.demo import ensure_demo
 from services.provisioning import create_clinic
 
 
@@ -37,6 +38,15 @@ def cmd_create_clinic() -> None:
     print("Klinika yaratildi")
 
 
+def cmd_seed_demo() -> None:
+    if get_settings().environment != "development":
+        sys.exit("seed-demo is only allowed when MEDFLOW_ENVIRONMENT=development")
+    with _owner_session() as db:
+        ensure_demo(db)
+        db.commit()
+    print("Demo accounts are ready (password = login)")
+
+
 def cmd_seed_dev() -> None:
     if get_settings().environment != "development":
         sys.exit("seed-dev is only allowed when MEDFLOW_ENVIRONMENT=development")
@@ -53,7 +63,8 @@ def cmd_seed_dev() -> None:
 
 
 if __name__ == "__main__":
-    commands = {"create-clinic": cmd_create_clinic, "seed-dev": cmd_seed_dev}
+    commands = {"create-clinic": cmd_create_clinic, "seed-dev": cmd_seed_dev,
+                "seed-demo": cmd_seed_demo}
     if len(sys.argv) != 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
     commands[sys.argv[1]]()

@@ -18,6 +18,7 @@ os.environ["MEDFLOW_DATABASE_URL"] = _test_url("MEDFLOW_DATABASE_URL")
 os.environ["MEDFLOW_OWNER_DATABASE_URL"] = _test_url("MEDFLOW_OWNER_DATABASE_URL")
 os.environ["MEDFLOW_COOKIE_SECURE"] = "false"
 os.environ["MEDFLOW_ENVIRONMENT"] = "test"
+os.environ["MEDFLOW_DEMO"] = "false"
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402

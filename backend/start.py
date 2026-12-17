@@ -59,6 +59,15 @@ def main() -> None:
                 print("First clinic created")
         engine.dispose()
 
+    if os.environ.get("MEDFLOW_DEMO", "").lower() == "true":
+        from services.demo import ensure_demo
+        engine = create_engine(owner)
+        with Session(engine) as db:
+            ensure_demo(db)
+            db.commit()
+        engine.dispose()
+        print("Demo clinic is ready")
+
     if "--check" in sys.argv:
         with create_engine(app_url).connect() as conn:
             flags = conn.execute(text("SELECT current_user, rolsuper, rolbypassrls FROM pg_roles "

@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { CalendarDays, CalendarX2, TrendingUp, UserPlus, UsersRound, UserX, type LucideIcon } from "lucide-react";
 import { useAsk, useSend } from "../kit";
 import { api, ApiError } from "../lib/api";
 import { useMe } from "../lib/auth";
@@ -11,6 +12,12 @@ import { Button, Card, Empty, ErrorNote, Field, Loading, PageTitle, Select } fro
 
 const useBranches = () => useQuery({ queryKey: ["branches"], queryFn: () => api<Branch[]>("/branches") });
 const useRoles = () => useQuery({ queryKey: ["roles"], queryFn: () => api<Role[]>("/roles") });
+
+const TILE: Partial<Record<Key, [LucideIcon, string]>> = {
+  "dash.visits": [CalendarDays, "bg-brand-50 text-brand-700"], "dash.cancelled": [CalendarX2, "bg-amber-100 text-amber-700"],
+  "dash.noShow": [UserX, "bg-red-100 text-red-700"], "dash.total": [UsersRound, "bg-teal-100 text-teal-700"],
+  "dash.today": [UserPlus, "bg-green-100 text-green-700"], "dash.month": [TrendingUp, "bg-violet-100 text-violet-700"],
+};
 
 export function Dashboard() {
   const { t } = useT();
@@ -32,13 +39,17 @@ export function Dashboard() {
     <>
       <PageTitle title={t("nav.dashboard")} />
       {stats.length === 0 ? <Empty text={t("dash.empty")} /> : (
-        <div className="grid gap-4 sm:grid-cols-3">
-          {stats.map(([key, value]) => (
-            <Card key={key}>
-              <p className="text-sm text-slate-500">{t(key)}</p>
-              <p className="mt-1 text-3xl font-semibold text-navy-900 tabular-nums">{value}</p>
-            </Card>
-          ))}
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+          {stats.map(([key, value]) => {
+            const [Icon, tone] = TILE[key] ?? [UsersRound, "bg-brand-50 text-brand-700"];
+            return (
+              <Card key={key}>
+                <span className={`mb-3 flex h-10 w-10 items-center justify-center rounded-xl ${tone}`}><Icon size={20} aria-hidden /></span>
+                <p className="text-3xl font-bold text-navy-900 tabular-nums">{value}</p>
+                <p className="mt-1 text-sm text-slate-500">{t(key)}</p>
+              </Card>
+            );
+          })}
         </div>
       )}
     </>

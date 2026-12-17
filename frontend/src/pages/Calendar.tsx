@@ -83,7 +83,7 @@ export function Calendar() {
               {inBranch.map((d) => <option key={d.id} value={d.id}>{d.full_name}</option>)}
             </Select>
           )}
-          <div className="ml-auto flex gap-1">
+          <div className="flex gap-1 sm:ml-auto">
             {(["day", "week"] as const).map((v) => (
               <Button key={v} variant={view === v ? "primary" : "secondary"} aria-pressed={view === v} onClick={() => setView(v)}>{t(`cal.${v}`)}</Button>
             ))}

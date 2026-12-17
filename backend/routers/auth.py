@@ -6,6 +6,7 @@ from database import get_db
 from models import Clinic
 from schemas import LoginIn, PasswordChangeIn
 from services import auth
+from services.demo import ACCOUNTS
 from services.access import SESSION_COOKIE, Principal, authenticate
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -18,6 +19,14 @@ def login(data: LoginIn, request: Request, response: Response, db: Session = Dep
     settings = get_settings()
     response.set_cookie(SESSION_COOKIE, token, max_age=settings.session_hours * 3600,
                         httponly=True, secure=settings.cookie_secure, samesite="lax", path="/api")
+
+
+@router.get("/demo")
+def demo_accounts():
+    """Public on purpose: the login page offers these when the demo is switched on."""
+    if not get_settings().demo:
+        return {"accounts": []}
+    return {"accounts": [{"login": login, "name": name} for login, _, name in ACCOUNTS]}
 
 
 @router.get("/me")

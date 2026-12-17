@@ -68,6 +68,8 @@ def logout(db: Session, principal: Principal) -> None:
 
 
 def change_password(db: Session, principal: Principal, current: str, new: str) -> None:
+    if "@" not in principal.user.email:  # shared demo account, see services/demo.py
+        raise AppError(403, "demo_account")
     if not verify_password(principal.user.password_hash, current):
         raise AppError(400, "wrong_current_password")
     if current == new:

@@ -76,13 +76,13 @@ export function Table({ head, rows, empty }: { head: string[]; rows: ReactNode[]
   if (rows.length === 0) return <Empty text={empty} />;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
+      <table className="stack w-full text-left text-sm">
         <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
           <tr>{head.map((h, i) => <th key={i} className="py-2 pr-3 font-medium">{h}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((cells, i) => (
-            <tr key={i} className="border-b border-slate-100">{cells.map((c, j) => <td key={j} className="py-2 pr-3">{c}</td>)}</tr>
+            <tr key={i} className="border-b border-slate-100">{cells.map((c, j) => <td key={j} data-label={head[j]} className="py-2 pr-3">{c}</td>)}</tr>
           ))}
         </tbody>
       </table>

@@ -1,13 +1,25 @@
 @import "tailwindcss";
 
 @theme {
-  --color-navy-900: #0f2341;
-  --color-navy-800: #17325c;
-  --color-brand-600: #1d5fd6;
-  --color-brand-700: #184fb4;
+  --color-navy-900: #0d1b34;
+  --color-navy-800: #182b4d;
+  --color-brand-700: #1a4fc0;
+  --color-brand-600: #2462e0;
+  --color-brand-500: #3b7cf5;
   --color-brand-50: #eef4ff;
-  --font-sans: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
 }
 
-body { @apply bg-slate-50 text-slate-900 antialiased; }
+body { @apply bg-slate-100 text-slate-900 antialiased; }
 :focus-visible { @apply outline-2 outline-offset-2 outline-brand-600; }
+/* 16px inputs stop iOS from zooming the page on focus */
+@media (width < 40rem) {
+  input, select, textarea { font-size: 16px !important; }
+  /* tables become one card per row, each cell labelled */
+  table.stack thead { display: none; }
+  table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: 100%; }
+  table.stack tr { border: 1px solid var(--color-slate-200); border-radius: 0.75rem; margin-bottom: 0.625rem; padding: 0.5rem 0.75rem; }
+  table.stack td { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.25rem 0; text-align: right; }
+  table.stack td::before { content: attr(data-label); color: var(--color-slate-500); font-size: 0.75rem; text-align: left; text-transform: uppercase; }
+  table.stack td:empty { display: none; }
+}

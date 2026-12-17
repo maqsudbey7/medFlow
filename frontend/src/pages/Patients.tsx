@@ -48,7 +48,7 @@ export function Patients() {
         {list.isPending ? <Loading /> : list.data?.items.length === 0 ? <Empty text={t("patients.empty")} /> : list.data && (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="stack w-full text-left text-sm">
                 <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                   <tr><th className="py-2 pr-3">{t("patients.card")}</th><th className="pr-3">{t("patient.fullName")}</th>
                     <th className="pr-3">{t("patient.phone")}</th><th>{t("patient.birthDate")}</th></tr>
@@ -56,10 +56,10 @@ export function Patients() {
                 <tbody>
                   {list.data.items.map((p) => (
                     <tr key={p.id} className="border-b border-slate-100 hover:bg-brand-50">
-                      <td className="py-2.5 pr-3 tabular-nums">{p.card_number}</td>
-                      <td className="pr-3"><Link className="font-medium text-brand-700 hover:underline" to={`/patients/${p.id}`}>{fullName(p)}</Link></td>
-                      <td className="whitespace-nowrap pr-3 tabular-nums">{formatPhone(p.phone)}</td>
-                      <td className="tabular-nums">{formatDate(p.birth_date)}</td>
+                      <td data-label={t("patients.card")} className="py-2.5 pr-3 tabular-nums">{p.card_number}</td>
+                      <td data-label={t("patient.fullName")} className="pr-3"><Link className="font-medium text-brand-700 hover:underline" to={`/patients/${p.id}`}>{fullName(p)}</Link></td>
+                      <td data-label={t("patient.phone")} className="whitespace-nowrap pr-3 tabular-nums">{formatPhone(p.phone)}</td>
+                      <td data-label={t("patient.birthDate")} className="tabular-nums">{formatDate(p.birth_date)}</td>
                     </tr>
                   ))}
                 </tbody>

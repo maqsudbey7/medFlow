@@ -1,0 +1,142 @@
+/** App frame: sidebar on desktop; top bar, drawer and bottom tabs on phones. */
+import {
+  BarChart3, Bell, Building2, CalendarDays, CalendarCog, FlaskConical, LayoutDashboard, LogOut, Menu, Package,
+  ScrollText, ShieldCheck, Stethoscope, Tags, Users, UsersRound, Wallet, X, type LucideIcon,
+} from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { api } from "./lib/api";
+import { useMe } from "./lib/auth";
+import { useT, type Key, type Lang } from "./lib/i18n";
+import { Cash, Inventory, Lab, Services } from "./pages/Business";
+import { Calendar } from "./pages/Calendar";
+import { Branches, Dashboard, Roles, Staff } from "./pages/Clinic";
+import { Audit, Reminders, Reports } from "./pages/Insights";
+import { PatientFormPage, PatientProfile, Patients } from "./pages/Patients";
+import { ScheduleSettings } from "./pages/ScheduleSettings";
+
+type NavItem = { to: string; label: Key; permission: string; icon: LucideIcon; page: ReactNode };
+
+const GROUPS: { title: Key; items: NavItem[] }[] = [
+  { title: "nav.group.work", items: [
+    { to: "/", label: "nav.dashboard", permission: "dashboard.view", icon: LayoutDashboard, page: <Dashboard /> },
+    { to: "/calendar", label: "nav.calendar", permission: "appointments.view", icon: CalendarDays, page: <Calendar /> },
+    { to: "/patients", label: "nav.patients", permission: "patients.view", icon: UsersRound, page: <Patients /> },
+    { to: "/reminders", label: "nav.reminders", permission: "appointments.view", icon: Bell, page: <Reminders /> },
+    { to: "/cash", label: "nav.cash", permission: "finance.view", icon: Wallet, page: <Cash /> },
+    { to: "/lab", label: "nav.lab", permission: "lab.view", icon: FlaskConical, page: <Lab /> },
+    { to: "/inventory", label: "nav.inventory", permission: "inventory.view", icon: Package, page: <Inventory /> },
+  ] },
+  { title: "nav.group.manage", items: [
+    { to: "/reports", label: "nav.reports", permission: "reports.view", icon: BarChart3, page: <Reports /> },
+    { to: "/services", label: "nav.services", permission: "services.view", icon: Tags, page: <Services /> },
+    { to: "/staff", label: "nav.staff", permission: "users.view", icon: Users, page: <Staff /> },
+  ] },
+  { title: "nav.group.setup", items: [
+    { to: "/schedule", label: "nav.schedule", permission: "schedule.manage", icon: CalendarCog, page: <ScheduleSettings /> },
+    { to: "/branches", label: "nav.branches", permission: "branches.view", icon: Building2, page: <Branches /> },
+    { to: "/roles", label: "nav.roles", permission: "roles.manage", icon: ShieldCheck, page: <Roles /> },
+    { to: "/audit", label: "nav.audit", permission: "audit.view", icon: ScrollText, page: <Audit /> },
+  ] },
+];
+
+export function Logo() {
+  return (
+    <span className="flex items-center gap-2.5">
+      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-teal-400 text-white shadow-md">
+        <Stethoscope size={20} aria-hidden />
+      </span>
+      <span className="text-lg font-bold tracking-tight">MedFlow</span>
+    </span>
+  );
+}
+
+export function LangSwitch() {
+  const { lang, setLang } = useT();
+  return (
+    <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold" role="group" aria-label="Language">
+      {(["uz", "ru"] as Lang[]).map((l) => (
+        <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l}
+          className={`rounded-md px-2.5 py-1 uppercase ${lang === l ? "bg-white text-brand-700 shadow-sm" : "text-slate-500"}`}>{l}</button>
+      ))}
+    </div>
+  );
+}
+
+export function Shell() {
+  const { t } = useT();
+  const { me, can } = useMe();
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [pathname]);
+  const logout = async () => {
+    await api("/auth/logout", "POST").catch(() => {});
+    window.location.assign("/");
+  };
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(i.permission)) })).filter((g) => g.items.length);
+  const items = groups.flatMap((g) => g.items);
+  const tabs = items.slice(0, 4);
+  const guard = (permission: string, page: ReactNode) =>
+    can(permission) ? page : <Navigate to={items[0]?.to ?? "/"} replace />;
+  const initials = me.user.full_name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+
+  return (
+    <div className="min-h-screen lg:flex">
+      {open && <button aria-label={t("cal.close")} className="fixed inset-0 z-30 bg-navy-900/60 lg:hidden" onClick={() => setOpen(false)} />}
+      <aside className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-navy-900 text-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:shrink-0 lg:translate-x-0 ${open ? "translate-x-0" : "invisible -translate-x-full lg:visible"}`}>
+        <div className="flex items-center justify-between px-5 pb-2 pt-5">
+          <Logo />
+          <button className="rounded-lg p-2 hover:bg-navy-800 lg:hidden" aria-label={t("cal.close")} onClick={() => setOpen(false)}><X size={20} /></button>
+        </div>
+        <p className="truncate px-5 text-xs text-slate-400">{me.clinic.name}</p>
+        <nav className="mt-2 flex-1 overflow-y-auto px-3 pb-4">
+          {groups.map((group) => (
+            <div key={group.title} className="mt-3 space-y-0.5">
+              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{t(group.title)}</p>
+              {group.items.map(({ to, label, icon: Icon }) => (
+                <NavLink key={to} to={to} end={to === "/"}
+                  className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${isActive ? "bg-gradient-to-r from-brand-600 to-brand-500 font-semibold shadow-md" : "text-slate-300 hover:bg-navy-800 hover:text-white"}`}>
+                  <Icon size={18} aria-hidden />{t(label)}
+                </NavLink>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200/70 bg-white/90 px-4 py-2.5 backdrop-blur">
+          <button className="rounded-lg p-2 hover:bg-slate-100 lg:hidden" aria-label={t("nav.menu")} aria-expanded={open} onClick={() => setOpen(true)}><Menu size={22} /></button>
+          <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
+            <LangSwitch />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-bold text-brand-700" aria-hidden>{initials}</span>
+            <span className="hidden truncate text-sm font-medium text-slate-700 sm:block">{me.user.full_name}</span>
+            <button className="flex items-center gap-2 rounded-lg border border-slate-200 p-2 text-sm text-slate-600 hover:bg-slate-100 sm:px-3" aria-label={t("nav.logout")} onClick={logout}>
+              <LogOut size={16} aria-hidden /><span className="hidden sm:inline">{t("nav.logout")}</span>
+            </button>
+          </div>
+        </header>
+        <main className="mx-auto max-w-6xl p-4 pb-24 sm:p-6 lg:pb-8">
+          <Routes>
+            {GROUPS.flatMap((g) => g.items).map((i) => <Route key={i.to} path={i.to} element={guard(i.permission, i.page)} />)}
+            <Route path="/patients/new" element={guard("patients.create", <PatientFormPage />)} />
+            <Route path="/patients/:id" element={guard("patients.view", <PatientProfile />)} />
+            <Route path="/patients/:id/edit" element={guard("patients.edit", <PatientFormPage />)} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
+      </div>
+
+      <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+        {tabs.map(({ to, label, icon: Icon }) => (
+          <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${isActive ? "font-semibold text-brand-700" : "text-slate-500"}`}>
+            <Icon size={21} aria-hidden /><span className="max-w-full truncate px-1">{t(label)}</span>
+          </NavLink>
+        ))}
+        <button className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] text-slate-500" onClick={() => setOpen(true)}>
+          <Menu size={21} aria-hidden />{t("nav.more")}
+        </button>
+      </nav>
+    </div>
+  );
+}

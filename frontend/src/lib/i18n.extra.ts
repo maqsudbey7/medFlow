@@ -1,5 +1,9 @@
 /** [key, uzbek, russian] — one line per phrase keeps both languages in step. */
 export const extra = [
+  ["login.name", "Login yoki email", "Логин или email"],
+  ["login.demo", "Demo: rolni tanlang (parol = login)", "Демо: выберите роль (пароль = логин)"],
+  ["nav.menu", "Menyu", "Меню"], ["nav.more", "Yana", "Ещё"],
+  ["error.demo_account", "Demo hisobni o‘zgartirib bo‘lmaydi", "Демо-аккаунт изменить нельзя"],
   ["common.ok", "Tasdiqlash", "Подтвердить"],
   ["nav.services", "Xizmatlar", "Услуги"], ["nav.cash", "Kassa", "Касса"], ["nav.inventory", "Ombor", "Склад"],
   ["nav.lab", "Laboratoriya", "Лаборатория"], ["nav.reminders", "Eslatmalar", "Напоминания"],

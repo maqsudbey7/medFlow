@@ -85,6 +85,8 @@ def _manageable(db: Session, principal: Principal, user_id: uuid.UUID):
     user = db.get(User, user_id, with_for_update=True)
     if not user:
         raise not_found()
+    if "@" not in user.email:  # shared demo account, see services/demo.py
+        raise forbidden("demo_account")
     links = db.scalars(select(UserRole).where(UserRole.user_id == user.id)).all()
     if not all(principal.covers("users.manage", x.branch_id) for x in links):
         raise forbidden("branch_not_allowed")

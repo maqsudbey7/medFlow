@@ -23,3 +23,9 @@
 ## Egasi
 **Hisobotlar** (CSV yuklab olish), **Audit jurnali**, **Rollar va ruxsatlar**.
 Xato yozuv o‘chirilmaydi: «bekor qilish», «qaytarish» yoki «xato deb belgilash» ishlatiladi.
+
+## Demo hisoblar (faqat sinov uchun)
+`MEDFLOW_DEMO=true` bo‘lsa, alohida "Demo Stomatologiya" klinikasi yaratiladi; parol login bilan bir xil:
+`admin`, `egasi`, `registrator`, `stomatolog`, `yordamchi`, `kassir`, `buxgalter`, `ombor`, `laborant`.
+Manzilni bilgan har kim kira oladi: haqiqiy ma’lumot kiritmang. Haqiqiy foydalanishdan oldin o‘chiring
+(o‘zgaruvchini olib tashlang va demo hisoblarni bazada faolsizlantiring).

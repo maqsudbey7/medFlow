@@ -23,6 +23,8 @@ services:
         generateValue: true
       - key: MEDFLOW_ENVIRONMENT
         value: production
+      - key: MEDFLOW_DEMO   # public demo logins (password = login). Remove before real use.
+        value: "true"
       - key: MEDFLOW_FIRST_CLINIC
         sync: false
       - key: MEDFLOW_FIRST_OWNER_EMAIL
