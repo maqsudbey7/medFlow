@@ -1,0 +1,222 @@
+# Compact schema source. "## Group | deletion | retention" ; "table SCOPE | purpose" ; columns: name:type[!=not null][>fk] ; "U:" unique ; "I:" index ; "C:" check/constraint
+# SCOPE: G=global (no tenant) T=clinic_id  B=clinic_id+branch_id
+## Platform & identity | Soft-disable; never hard-delete while referenced | Life of tenant + legal period; sessions 90 days after expiry
+clinics G | Tenant root | name:text! legal_name:text tax_id:varchar(20) status:varchar(20)! default_locale:varchar(5)! currency:char(3)! timezone:text! deleted_at:timestamptz
+U: tax_id
+C: status in (trial,active,past_due,read_only,suspended,closed)
+branches T | Clinic location | name:text! address:text phone:varchar(20) timezone:text! is_active:bool!
+U: (clinic_id,name)
+users G | Global login identity | phone:varchar(20) email:citext password_hash:text full_name:text! locale:varchar(5)! status:varchar(20)! is_platform_admin:bool! last_login_at:timestamptz
+U: phone; email
+C: phone or email present
+memberships T | A user's staff identity inside one clinic | user_id:uuid!>users status:varchar(20)! all_branches:bool! employed_from:date employed_to:date
+U: (clinic_id,user_id)
+membership_branches B | Branches a member may act in | membership_id:uuid!>memberships
+U: (membership_id,branch_id)
+roles T | Clinic-defined or system-template role | code:varchar(50)! name:text! is_system:bool!
+U: (clinic_id,code)
+permissions G | Permission catalogue (seeded by migration) | code:varchar(100)! description_key:text!
+U: code
+role_permissions T | Permissions of a role | role_id:uuid!>roles permission_id:uuid!>permissions scope:varchar(20)!
+U: (role_id,permission_id)
+C: scope in (own,assigned,branch,clinic)
+user_roles T | Roles of a member, optionally per branch | membership_id:uuid!>memberships role_id:uuid!>roles branch_id:uuid>branches
+U: (membership_id,role_id,branch_id) NULLS NOT DISTINCT
+sessions G | Refresh-token sessions | user_id:uuid!>users membership_id:uuid>memberships family_id:uuid! token_hash:bytea! expires_at:timestamptz! rotated_at:timestamptz revoked_at:timestamptz ip:inet user_agent:text
+U: token_hash
+I: (user_id,revoked_at); family_id
+user_mfa G | TOTP secrets and recovery codes | user_id:uuid!>users secret_encrypted:bytea! recovery_hashes:jsonb enabled_at:timestamptz
+U: user_id
+one_time_tokens G | Invitations and password resets | user_id:uuid>users clinic_id:uuid>clinics purpose:varchar(20)! token_hash:bytea! expires_at:timestamptz! used_at:timestamptz
+U: token_hash
+support_access_grants T | Time-limited, clinic-approved platform support access | support_user_id:uuid!>users reason:text! approved_by:uuid>memberships starts_at:timestamptz! expires_at:timestamptz! revoked_at:timestamptz
+C: expires_at > starts_at
+## Subscription | Never deleted | Accounting retention period (legal review)
+plans G | SaaS plan and limits | code:varchar(30)! name:text! price_month:numeric(18,2)! currency:char(3)! limits:jsonb! is_active:bool!
+U: code
+plan_features G | Feature entitlements of a plan | plan_id:uuid!>plans feature_code:varchar(60)!
+U: (plan_id,feature_code)
+subscriptions T | Clinic subscription history | plan_id:uuid!>plans status:varchar(20)! period_start:timestamptz! period_end:timestamptz! trial_end:timestamptz cancelled_at:timestamptz
+C: one non-ended subscription per clinic (partial unique)
+subscription_invoices T | Platform billing to clinic | subscription_id:uuid!>subscriptions amount:numeric(18,2)! status:varchar(20)! due_at:timestamptz! paid_at:timestamptz external_ref:text
+U: external_ref
+## Patients & clinical | Archive only; clinical rows are append-only (entered_in_error flag) | Medical-record retention period (legal review); no purge without documented policy
+patient_sources T | Configurable acquisition sources | name:text! is_active:bool!
+U: (clinic_id,name)
+patients T | Patient master record | patient_no:bigint! first_name:text! last_name:text! middle_name:text phone:varchar(20) birth_date:date gender:varchar(10) address:text source_id:uuid>patient_sources home_branch_id:uuid>branches search_text:text! archived_at:timestamptz merged_into_id:uuid>patients version:int!
+U: (clinic_id,patient_no)
+I: (clinic_id,phone); gin trigram on search_text; (clinic_id,last_name,first_name,id)
+patient_contacts T | Additional phones, guardians, emergency contacts | patient_id:uuid!>patients kind:varchar(20)! name:text phone:varchar(20)! relation:text
+I: (clinic_id,phone)
+patient_allergies T | Allergies shown as alerts | patient_id:uuid!>patients substance:text! severity:varchar(10) reaction:text recorded_by:uuid!>memberships ended_at:timestamptz
+medical_conditions T | Configurable condition and alert catalogue | code:varchar(40)! name:jsonb! is_alert:bool!
+U: (clinic_id,code)
+medical_histories T | Versioned patient medical history | patient_id:uuid!>patients condition_id:uuid>medical_conditions note:text recorded_by:uuid!>memberships supersedes_id:uuid>medical_histories entered_in_error_at:timestamptz
+I: (clinic_id,patient_id,created_at)
+clinical_notes T | Signed clinical notes with amendments | patient_id:uuid!>patients appointment_id:uuid>appointments author_id:uuid!>memberships body:text! signed_at:timestamptz supersedes_id:uuid>clinical_notes
+C: signed rows cannot be updated (trigger)
+I: (clinic_id,patient_id,created_at)
+vital_signs T | Measurements | patient_id:uuid!>patients systolic:smallint diastolic:smallint pulse:smallint temperature:numeric(4,1) recorded_by:uuid!>memberships
+C: ranges are plausible
+consent_templates T | Versioned consent texts | kind:varchar(40)! locale:varchar(5)! version:int! body:text!
+U: (clinic_id,kind,locale,version)
+patient_consents T | Consent given or withdrawn | patient_id:uuid!>patients template_id:uuid!>consent_templates plan_id:uuid>treatment_plans signed_at:timestamptz! method:varchar(20)! file_id:uuid>files withdrawn_at:timestamptz
+patient_merges T | Audit of merges | source_id:uuid!>patients target_id:uuid!>patients performed_by:uuid!>memberships approved_by:uuid!>memberships reason:text! moved_rows:jsonb!
+C: source_id <> target_id
+patient_documents T | Patient to file link | patient_id:uuid!>patients file_id:uuid!>files category:varchar(30)! title:text! archived_at:timestamptz
+U: (patient_id,file_id)
+## Dental | Append-only; corrections supersede | Same as medical records
+dental_conditions T | Configurable condition terminology | code:varchar(40)! name:jsonb! applies_to:varchar(10)! color_token:varchar(30)! is_active:bool!
+U: (clinic_id,code)
+C: applies_to in (tooth,surface)
+odontograms T | One chart per patient | patient_id:uuid!>patients version:int!
+U: (clinic_id,patient_id)
+tooth_records T | Historical tooth-level observation | odontogram_id:uuid!>odontograms fdi:smallint! condition_id:uuid!>dental_conditions note:text recorded_by:uuid!>memberships recorded_at:timestamptz! resolved_at:timestamptz supersedes_id:uuid>tooth_records entered_in_error_at:timestamptz
+C: fdi in 11-18,21-28,31-38,41-48,51-55,61-65,71-75,81-85
+I: (clinic_id,odontogram_id,fdi,recorded_at)
+tooth_surface_records T | Surfaces affected by a tooth record | tooth_record_id:uuid!>tooth_records surface:char(1)!
+U: (tooth_record_id,surface)
+C: surface in (M,D,O,I,B,L) and valid for tooth position
+treatment_plans T | Plan header | patient_id:uuid!>patients doctor_id:uuid!>doctors title:text! status:varchar(20)! version:int! supersedes_id:uuid>treatment_plans
+C: status in (draft,proposed,approved,rejected,in_progress,completed,cancelled)
+I: (clinic_id,patient_id,status)
+treatment_plan_items T | Planned procedure | plan_id:uuid!>treatment_plans phase:smallint! service_id:uuid!>services fdi:smallint surfaces:varchar(6) doctor_id:uuid>doctors quantity:int! unit_price:numeric(18,2)! discount:numeric(18,2)! est_material_cost:numeric(18,2) status:varchar(20)! created_by:uuid!>memberships
+C: quantity>0; discount between 0 and unit_price*quantity; status in (planned,approved,in_progress,completed,cancelled)
+treatment_approvals T | Plan decisions | plan_id:uuid!>treatment_plans decision:varchar(10)! decided_by:uuid!>memberships patient_consent_id:uuid>patient_consents decided_at:timestamptz! plan_snapshot:jsonb!
+treatments B | Performed procedure | patient_id:uuid!>patients plan_item_id:uuid>treatment_plan_items service_id:uuid!>services doctor_id:uuid!>doctors appointment_id:uuid>appointments fdi:smallint surfaces:varchar(6) performed_at:timestamptz! completed_by:uuid!>memberships price:numeric(18,2)! voided_at:timestamptz void_reason:text
+I: (clinic_id,patient_id,performed_at); (clinic_id,doctor_id,performed_at)
+treatment_materials B | Actual material usage | treatment_id:uuid!>treatments movement_id:uuid!>stock_movements quantity:numeric(14,3)!
+U: movement_id
+C: quantity>0
+dental_images T | X-rays and photos | patient_id:uuid!>patients file_id:uuid!>files kind:varchar(20)! fdi:smallint taken_at:timestamptz treatment_id:uuid>treatments archived_at:timestamptz
+I: (clinic_id,patient_id,taken_at)
+## Staff & scheduling | Deactivate; appointments are cancelled, never deleted | Operational + medical retention
+specialties T | Specialty list | name:jsonb!
+doctors T | Clinical provider profile | membership_id:uuid!>memberships specialty_id:uuid>specialties qualifications:text color:varchar(20) is_bookable:bool!
+U: (clinic_id,membership_id)
+doctor_services T | Procedures a doctor may perform | doctor_id:uuid!>doctors service_id:uuid!>services
+U: (doctor_id,service_id)
+doctor_schedules B | Weekly working hours | doctor_id:uuid!>doctors weekday:smallint! starts:time! ends:time! room_id:uuid>rooms valid_from:date! valid_to:date
+C: ends>starts
+doctor_breaks B | Breaks within a schedule | schedule_id:uuid!>doctor_schedules starts:time! ends:time!
+C: ends>starts
+schedule_exceptions B | Time off, holidays, extra shifts | doctor_id:uuid>doctors starts_at:timestamptz! ends_at:timestamptz! kind:varchar(20)! reason:text
+C: ends_at>starts_at
+rooms B | Bookable chair or room | name:text! is_active:bool!
+U: (branch_id,name)
+appointments B | Booking | patient_id:uuid!>patients doctor_id:uuid!>doctors room_id:uuid>rooms starts_at:timestamptz! ends_at:timestamptz! status:varchar(20)! series_id:uuid>appointment_series note:text cancel_reason:text version:int!
+C: ends_at>starts_at; EXCLUDE gist (clinic_id =, doctor_id =, tstzrange(starts_at,ends_at) &&) for active statuses; same for room_id
+I: (clinic_id,branch_id,starts_at); (clinic_id,patient_id,starts_at)
+appointment_series B | Recurrence rule | patient_id:uuid!>patients rrule:text! until:date!
+appointment_status_history B | Status timeline | appointment_id:uuid!>appointments from_status:varchar(20) to_status:varchar(20)! changed_by:uuid>memberships changed_at:timestamptz! old_starts_at:timestamptz
+appointment_services B | Services booked | appointment_id:uuid!>appointments service_id:uuid!>services plan_item_id:uuid>treatment_plan_items
+waiting_list B | Patients awaiting a slot | patient_id:uuid!>patients doctor_id:uuid>doctors earliest:date latest:date status:varchar(20)!
+## Services & pricing | Deactivate only | Price history permanent
+service_categories T | Service tree | parent_id:uuid>service_categories name:jsonb!
+services T | Dental procedure | category_id:uuid!>service_categories code:varchar(30)! name:jsonb! description:jsonb duration_min:smallint! is_active:bool!
+U: (clinic_id,code)
+C: duration_min>0
+service_prices T | Effective-dated prices, clinic default or branch | service_id:uuid!>services branch_id:uuid>branches price:numeric(18,2)! valid_from:timestamptz! valid_to:timestamptz
+C: price>=0; no overlapping periods per (service,branch) via EXCLUDE
+service_materials T | Default material norm per service | service_id:uuid!>services item_id:uuid!>inventory_items quantity:numeric(14,3)!
+U: (service_id,item_id)
+## Finance | Never deleted; void, refund or credit note | Accounting/tax retention period (legal review)
+payment_methods T | Configurable methods | code:varchar(20)! name:jsonb! kind:varchar(20)! is_active:bool!
+U: (clinic_id,code)
+C: kind in (cash,card_terminal,bank,click,payme,other)
+invoices B | Patient invoice | number:bigint patient_id:uuid!>patients status:varchar(20)! subtotal:numeric(18,2)! discount:numeric(18,2)! total:numeric(18,2)! paid:numeric(18,2)! currency:char(3)! issued_at:timestamptz voided_at:timestamptz void_reason:text
+U: (clinic_id,number)
+C: total=subtotal-discount; 0<=paid<=total
+I: (clinic_id,patient_id); (clinic_id,branch_id,issued_at); partial on open balances
+invoice_items B | Price snapshot line | invoice_id:uuid!>invoices treatment_id:uuid>treatments service_id:uuid>services description:text! quantity:int! unit_price:numeric(18,2)! discount:numeric(18,2)! total:numeric(18,2)! doctor_id:uuid>doctors voided_at:timestamptz
+U: treatment_id where voided_at is null
+credit_notes B | Reduces an issued invoice | invoice_id:uuid!>invoices amount:numeric(18,2)! reason:text! approved_by:uuid!>memberships
+C: amount>0
+payments B | Money received | patient_id:uuid!>patients method_id:uuid!>payment_methods amount:numeric(18,2)! currency:char(3)! status:varchar(20)! received_at:timestamptz shift_id:uuid>cashbox_shifts receipt_no:bigint received_by:uuid>memberships
+U: (clinic_id,receipt_no)
+C: amount>0; status in (pending,confirmed,failed,cancelled)
+payment_allocations T | Explicit split of a payment over invoices | payment_id:uuid!>payments invoice_id:uuid!>invoices amount:numeric(18,2)! reversed_at:timestamptz
+C: amount>0; sum of live allocations <= payment less refunds
+I: (clinic_id,invoice_id); (clinic_id,payment_id)
+refunds B | Authorised return of money | payment_id:uuid!>payments amount:numeric(18,2)! reason:text! status:varchar(20)! requested_by:uuid!>memberships approved_by:uuid>memberships shift_id:uuid>cashbox_shifts
+C: amount>0; approver differs from requester unless clinic policy allows
+cashboxes B | Physical or logical till | name:text! is_active:bool!
+U: (branch_id,name)
+cashbox_shifts B | Open/close session with count | cashbox_id:uuid!>cashboxes opened_by:uuid!>memberships opened_at:timestamptz! opening_amount:numeric(18,2)! closed_at:timestamptz counted_amount:numeric(18,2) difference:numeric(18,2)
+C: one open shift per cashbox (partial unique)
+cash_transactions B | Append-only cash ledger | shift_id:uuid!>cashbox_shifts kind:varchar(20)! amount:numeric(18,2)! payment_id:uuid>payments refund_id:uuid>refunds expense_id:uuid>expenses note:text
+C: amount<>0
+expense_categories T | Expense classification | name:jsonb!
+expenses B | Clinic expense | category_id:uuid!>expense_categories amount:numeric(18,2)! incurred_on:date! method_id:uuid>payment_methods supplier_id:uuid>suppliers file_id:uuid>files voided_at:timestamptz
+C: amount>0
+I: (clinic_id,branch_id,incurred_on)
+compensation_rules T | Effective-dated doctor contract | doctor_id:uuid!>doctors kind:varchar(20)! fixed_amount:numeric(18,2) percent:numeric(5,2) per_service_amount:numeric(18,2) service_id:uuid>services basis:varchar(20)! valid_from:date! valid_to:date
+C: kind in (fixed,percent,per_procedure,mixed); basis in (performed,invoiced,collected)
+doctor_compensations B | Calculated accrual per period | doctor_id:uuid!>doctors period_start:date! period_end:date! amount:numeric(18,2)! breakdown:jsonb! status:varchar(20)! approved_by:uuid>memberships
+U: (doctor_id,branch_id,period_start,period_end)
+## Inventory | Items deactivate; movements append-only | Accounting retention period
+item_categories T | Item grouping | name:jsonb!
+units T | Units of measure | code:varchar(10)! name:jsonb!
+U: (clinic_id,code)
+suppliers T | Vendors | name:text! phone:varchar(20) tax_id:varchar(20) is_active:bool!
+inventory_items T | Catalogue item | category_id:uuid>item_categories unit_id:uuid!>units sku:varchar(40)! name:text! min_qty:numeric(14,3) track_batches:bool! is_active:bool!
+U: (clinic_id,sku)
+inventory_locations B | Branch warehouse or cabinet | name:text!
+U: (branch_id,name)
+inventory_batches T | Lot with expiry and cost | item_id:uuid!>inventory_items batch_no:text! expires_on:date unit_cost:numeric(18,4)!
+U: (clinic_id,item_id,batch_no)
+stock_balances B | Current quantity, maintained with the ledger | location_id:uuid!>inventory_locations batch_id:uuid!>inventory_batches quantity:numeric(14,3)!
+U: (location_id,batch_id)
+C: quantity>=0
+stock_movements B | Append-only stock ledger | location_id:uuid!>inventory_locations batch_id:uuid!>inventory_batches kind:varchar(20)! quantity:numeric(14,3)! reason:text po_item_id:uuid>purchase_order_items transfer_id:uuid>stock_transfers performed_by:uuid!>memberships
+C: quantity<>0; kind in (receipt,consume,adjust,writeoff,transfer_out,transfer_in,return)
+I: (clinic_id,batch_id,created_at); (clinic_id,location_id,created_at)
+stock_transfers T | Controlled inter-location transfer | from_location_id:uuid!>inventory_locations to_location_id:uuid!>inventory_locations status:varchar(20)! requested_by:uuid!>memberships received_by:uuid>memberships
+C: from <> to
+purchase_orders B | Order to supplier | supplier_id:uuid!>suppliers number:bigint! status:varchar(20)! ordered_at:timestamptz
+U: (clinic_id,number)
+purchase_order_items B | Order line | order_id:uuid!>purchase_orders item_id:uuid!>inventory_items ordered_qty:numeric(14,3)! received_qty:numeric(14,3)! unit_cost:numeric(18,4)!
+C: ordered_qty>0; 0<=received_qty<=ordered_qty
+## Laboratory | Cancel only | Medical retention period
+lab_partners T | Internal or external laboratory | name:text! phone:varchar(20) is_internal:bool! is_active:bool!
+lab_orders B | Laboratory work order | number:bigint! patient_id:uuid!>patients doctor_id:uuid!>doctors partner_id:uuid!>lab_partners technician_id:uuid>memberships status:varchar(20)! due_date:date instructions:text cost:numeric(18,2)
+U: (clinic_id,number)
+C: status in (draft,sent,accepted,in_production,ready,delivered,fitted,remake,cancelled)
+lab_order_items B | Crown, bridge, denture etc. | order_id:uuid!>lab_orders kind:varchar(30)! teeth:smallint[] material:text shade:varchar(10) cost:numeric(18,2)
+lab_order_files T | Images and attachments | order_id:uuid!>lab_orders file_id:uuid!>files
+U: (order_id,file_id)
+lab_status_history B | Status timeline | order_id:uuid!>lab_orders from_status:varchar(20) to_status:varchar(20)! changed_by:uuid!>memberships note:text
+## CRM & notifications | Templates deactivate; messages retained | Message bodies 12 months by default (configurable, legal review)
+communication_preferences T | Per-channel consent | patient_id:uuid!>patients channel:varchar(10)! purpose:varchar(20)! allowed:bool! telegram_chat_id:bigint
+U: (patient_id,channel,purpose)
+notification_templates T | Localised templates | code:varchar(40)! channel:varchar(10)! locale:varchar(5)! body:text!
+U: (clinic_id,code,channel,locale)
+notifications T | Outbound and in-app messages | patient_id:uuid>patients membership_id:uuid>memberships channel:varchar(10)! template_id:uuid>notification_templates dedup_key:text! status:varchar(20)! scheduled_at:timestamptz! sent_at:timestamptz provider_ref:text error_code:text
+U: (clinic_id,dedup_key)
+I: (status,scheduled_at)
+campaigns T | Recall campaign | name:text! filter:jsonb! template_id:uuid!>notification_templates status:varchar(20)!
+patient_feedback T | Ratings and surveys | patient_id:uuid!>patients appointment_id:uuid>appointments score:smallint! comment:text
+C: score between 1 and 5
+follow_up_tasks B | Recalls and missed-visit recovery | patient_id:uuid!>patients assignee_id:uuid>memberships kind:varchar(20)! due_on:date! status:varchar(20)! note:text
+I: (clinic_id,status,due_on)
+## System | Per table | Audit: minimum 5 years proposed (legal review); idempotency 24h; outbox 30 days
+files T | Private object metadata | storage_key:text! original_name:text! mime:varchar(100)! size_bytes:bigint! sha256:bytea! scan_status:varchar(10)! uploaded_by:uuid!>memberships
+U: storage_key
+C: size_bytes>0
+audit_logs T | Append-only, hash-chained change and access trail (clinic_id null for platform events) | actor_user_id:uuid>users action:text! entity_type:text! entity_id:uuid branch_id:uuid>branches patient_id:uuid>patients changes:jsonb ip:inet request_id:text prev_hash:bytea row_hash:bytea!
+C: no UPDATE/DELETE grant to application role
+I: (clinic_id,created_at); (clinic_id,patient_id,created_at); (clinic_id,entity_type,entity_id)
+integrations T | Per-clinic provider configuration | provider:varchar(20)! config:jsonb! secrets_encrypted:bytea is_enabled:bool!
+U: (clinic_id,provider)
+provider_transactions T | Click/Payme transaction state | payment_id:uuid!>payments provider:varchar(10)! external_id:text! state:varchar(20)! raw_state:jsonb
+U: (provider,external_id)
+webhook_events G | Inbound callbacks, deduplicated | provider:varchar(20)! external_id:text! clinic_id:uuid>clinics signature_ok:bool! payload:jsonb! processed_at:timestamptz
+U: (provider,external_id)
+idempotency_keys T | Safe retries of writes | key:text! user_id:uuid!>users request_hash:bytea! response:jsonb expires_at:timestamptz!
+U: (clinic_id,user_id,key)
+outbox_events T | Transactional job hand-off | topic:text! payload:jsonb! available_at:timestamptz! processed_at:timestamptz attempts:int!
+I: partial on unprocessed (available_at)
+counters T | Gapless per-clinic numbering | name:varchar(30)! value:bigint!
+U: (clinic_id,name)
+system_settings T | Clinic or branch settings | branch_id:uuid>branches key:varchar(60)! value:jsonb!
+U: (clinic_id,branch_id,key) NULLS NOT DISTINCT

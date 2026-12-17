@@ -1,0 +1,11 @@
+{
+  "name": "medflow-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/gen-db-docs.mjs && node tools/build-site.mjs"
+  },
+  "devDependencies": {
+    "marked": "^18.4.2"
+  }
+}

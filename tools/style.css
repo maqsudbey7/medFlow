@@ -1,0 +1,17 @@
+*{box-sizing:border-box}
+body{margin:0;display:flex;font:15px/1.6 Inter,system-ui,sans-serif;background:#F6F8FB;color:#0F172A}
+nav{width:250px;flex:none;background:#0B2447;padding:20px 12px;height:100vh;position:sticky;top:0;overflow:auto}
+nav strong{display:block;font-size:20px;color:#fff;padding:0 8px 14px}
+nav a{display:block;color:#cbd5e1;text-decoration:none;padding:6px 8px;border-radius:8px}
+nav a:hover,nav a[aria-current]{background:#1D4ED8;color:#fff}
+main{flex:1;min-width:0;max-width:1000px;padding:32px 40px;background:#fff}
+h1,h2,h3{color:#0B2447;line-height:1.3}
+h2{margin-top:36px;border-bottom:1px solid #E2E8F0;padding-bottom:6px}
+a{color:#1D4ED8}
+.t{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border:1px solid #E2E8F0;padding:6px 10px;text-align:left;vertical-align:top}
+th{background:#EFF4FF}
+pre{background:#F1F5F9;padding:14px;border-radius:8px;overflow:auto}
+pre.mermaid{background:#fff}
+@media(max-width:760px){body{display:block}nav{width:auto;height:auto;position:static;max-height:45vh}main{padding:20px 16px}}
