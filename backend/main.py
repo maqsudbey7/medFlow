@@ -18,7 +18,7 @@ logger = logging.getLogger("medflow")
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 
 development = get_settings().environment == "development"
-app = FastAPI(title="MedFlow API", version="0.3.0",
+app = FastAPI(title="MedFlow API", version="0.4.0",
               docs_url="/api/docs" if development else None, redoc_url=None,
               openapi_url="/api/openapi.json" if development else None)
 
@@ -58,7 +58,8 @@ async def request_context(request: Request, call_next):
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "DENY",
         "Referrer-Policy": "no-referrer",
-        "Cache-Control": "no-store",
+        "Cache-Control": "public, max-age=31536000, immutable"
+        if request.url.path.startswith("/assets/") and response.status_code == 200 else "no-store",
     })
     return response
 

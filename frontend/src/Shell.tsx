@@ -1,19 +1,35 @@
 /** App frame: sidebar on desktop; top bar, drawer and bottom tabs on phones. */
 import {
   BarChart3, Bell, Building2, CalendarDays, CalendarCog, FlaskConical, LayoutDashboard, LogOut, Menu, Package,
-  ScrollText, ShieldCheck, Stethoscope, Tags, Users, UsersRound, Wallet, X, type LucideIcon,
+  PanelLeftClose, PanelLeftOpen, ScrollText, ShieldCheck, Stethoscope, Tags, Users, UsersRound, Wallet, X, type LucideIcon,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { api } from "./lib/api";
 import { useMe } from "./lib/auth";
 import { useT, type Key, type Lang } from "./lib/i18n";
-import { Cash, Inventory, Lab, Services } from "./pages/Business";
-import { Calendar } from "./pages/Calendar";
-import { Branches, Dashboard, Roles, Staff } from "./pages/Clinic";
-import { Audit, Reminders, Reports } from "./pages/Insights";
-import { PatientFormPage, PatientProfile, Patients } from "./pages/Patients";
-import { ScheduleSettings } from "./pages/ScheduleSettings";
+import { GlobalSearch, Notifications, Toaster } from "./HeaderTools";
+import { Loading } from "./ui";
+
+// Each section is downloaded when first opened.
+const page = <T extends string>(load: () => Promise<Record<T, ComponentType>>, name: T) =>
+  lazy(async () => ({ default: (await load())[name] }));
+const Dashboard = page(() => import("./pages/Dashboard"), "Dashboard");
+const Calendar = page(() => import("./pages/Calendar"), "Calendar");
+const Patients = page(() => import("./pages/Patients"), "Patients");
+const PatientFormPage = page(() => import("./pages/Patients"), "PatientFormPage");
+const PatientProfile = page(() => import("./pages/Patients"), "PatientProfile");
+const Reminders = page(() => import("./pages/Insights"), "Reminders");
+const Reports = page(() => import("./pages/Insights"), "Reports");
+const Audit = page(() => import("./pages/Insights"), "Audit");
+const Cash = page(() => import("./pages/Business"), "Cash");
+const Lab = page(() => import("./pages/Business"), "Lab");
+const Inventory = page(() => import("./pages/Business"), "Inventory");
+const Services = page(() => import("./pages/Business"), "Services");
+const Staff = page(() => import("./pages/Clinic"), "Staff");
+const Branches = page(() => import("./pages/Clinic"), "Branches");
+const Roles = page(() => import("./pages/Clinic"), "Roles");
+const ScheduleSettings = page(() => import("./pages/ScheduleSettings"), "ScheduleSettings");
 
 type NavItem = { to: string; label: Key; permission: string; icon: LucideIcon; page: ReactNode };
 
@@ -68,6 +84,8 @@ export function Shell() {
   const { me, can } = useMe();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const [mini, setMini] = useState(() => localStorage.getItem("medflow.mini") === "1");
+  useEffect(() => localStorage.setItem("medflow.mini", mini ? "1" : "0"), [mini]);
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [pathname]);
   const logout = async () => {
     await api("/auth/logout", "POST").catch(() => {});
@@ -83,40 +101,50 @@ export function Shell() {
   return (
     <div className="min-h-screen lg:flex">
       {open && <button aria-label={t("cal.close")} className="fixed inset-0 z-30 bg-navy-900/60 lg:hidden" onClick={() => setOpen(false)} />}
-      <aside className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-navy-900 text-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:shrink-0 lg:translate-x-0 ${open ? "translate-x-0" : "invisible -translate-x-full lg:visible"}`}>
+      <aside className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-navy-900 text-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${mini ? "lg:w-[4.5rem]" : "lg:w-60"} ${open ? "translate-x-0" : "invisible -translate-x-full lg:visible"}`}>
         <div className="flex items-center justify-between px-5 pb-2 pt-5">
-          <Logo />
+          <span className={mini ? "lg:hidden" : ""}><Logo /></span>
+          <button className="hidden rounded-lg p-2 text-slate-400 hover:bg-navy-800 hover:text-white lg:block" aria-label={t("nav.collapse")} aria-pressed={mini} onClick={() => setMini(!mini)}>
+            {mini ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
+          </button>
           <button className="rounded-lg p-2 hover:bg-navy-800 lg:hidden" aria-label={t("cal.close")} onClick={() => setOpen(false)}><X size={20} /></button>
         </div>
-        <p className="truncate px-5 text-xs text-slate-400">{me.clinic.name}</p>
+        <p className={`truncate px-5 text-xs text-slate-400 ${mini ? "lg:invisible" : ""}`}>{me.clinic.name}</p>
         <nav className="mt-2 flex-1 overflow-y-auto px-3 pb-4">
           {groups.map((group) => (
             <div key={group.title} className="mt-3 space-y-0.5">
-              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{t(group.title)}</p>
+              <p className={`px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 ${mini ? "lg:invisible lg:h-2" : ""}`}>{t(group.title)}</p>
               {group.items.map(({ to, label, icon: Icon }) => (
-                <NavLink key={to} to={to} end={to === "/"}
+                <NavLink key={to} to={to} end={to === "/"} title={t(label)}
                   className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${isActive ? "bg-gradient-to-r from-brand-600 to-brand-500 font-semibold shadow-md" : "text-slate-300 hover:bg-navy-800 hover:text-white"}`}>
-                  <Icon size={18} aria-hidden />{t(label)}
+                  <Icon size={18} aria-hidden className="shrink-0" /><span className={mini ? "lg:sr-only" : "truncate"}>{t(label)}</span>
                 </NavLink>
               ))}
             </div>
           ))}
         </nav>
+        <div className="flex items-center gap-3 border-t border-navy-800 px-4 py-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-bold" aria-hidden>{initials}</span>
+          <span className={`min-w-0 flex-1 ${mini ? "lg:hidden" : ""}`}><span className="block truncate text-sm font-medium">{me.user.full_name}</span><span className="block truncate text-xs text-slate-400">{me.user.email}</span></span>
+          <button className={`rounded-lg p-2 text-slate-400 hover:bg-navy-800 hover:text-white ${mini ? "lg:hidden" : ""}`} aria-label={t("nav.logout")} onClick={logout}><LogOut size={18} /></button>
+        </div>
       </aside>
 
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200/70 bg-white/90 px-4 py-2.5 backdrop-blur">
           <button className="rounded-lg p-2 hover:bg-slate-100 lg:hidden" aria-label={t("nav.menu")} aria-expanded={open} onClick={() => setOpen(true)}><Menu size={22} /></button>
-          <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
+          <p className="hidden shrink-0 text-sm font-semibold text-navy-900 xl:block">
+            {t((items.find((i) => i.to === "/" + pathname.split("/")[1]) ?? items[0])?.label ?? "nav.dashboard")}
+          </p>
+          {can("patients.view") ? <GlobalSearch /> : <span className="flex-1" />}
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+            {can("dashboard.view") && <Notifications />}
             <LangSwitch />
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-bold text-brand-700" aria-hidden>{initials}</span>
-            <span className="hidden truncate text-sm font-medium text-slate-700 sm:block">{me.user.full_name}</span>
-            <button className="flex items-center gap-2 rounded-lg border border-slate-200 p-2 text-sm text-slate-600 hover:bg-slate-100 sm:px-3" aria-label={t("nav.logout")} onClick={logout}>
-              <LogOut size={16} aria-hidden /><span className="hidden sm:inline">{t("nav.logout")}</span>
-            </button>
+            <button className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label={t("nav.logout")} onClick={logout}><LogOut size={16} aria-hidden /></button>
           </div>
         </header>
-        <main className="mx-auto max-w-6xl p-4 pb-24 sm:p-6 lg:pb-8">
+        <main className="mx-auto max-w-7xl p-4 pb-24 sm:p-6 lg:pb-8">
+          <Suspense fallback={<Loading />}>
           <Routes>
             {GROUPS.flatMap((g) => g.items).map((i) => <Route key={i.to} path={i.to} element={guard(i.permission, i.page)} />)}
             <Route path="/patients/new" element={guard("patients.create", <PatientFormPage />)} />
@@ -124,7 +152,9 @@ export function Shell() {
             <Route path="/patients/:id/edit" element={guard("patients.edit", <PatientFormPage />)} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
         </main>
+        <Toaster />
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">

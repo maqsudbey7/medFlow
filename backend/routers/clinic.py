@@ -1,17 +1,14 @@
 import uuid
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
-
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models import Appointment, AuditLog, Branch, Clinic, Patient
+from models import AuditLog, Branch
 from schemas import (AssignmentsIn, PasswordResetIn, AuditOut, BranchIn, BranchOut, BranchUpdate, RoleOut, RolePermissionsIn,
                      UserCreate, UserOut, UserStatusIn)
-from services import audit, users
+from services import audit, dashboard, users
 from services.access import Principal, require
 from utils.errors import AppError, forbidden, not_found
 
@@ -19,31 +16,9 @@ router = APIRouter(tags=["clinic"])
 
 
 @router.get("/dashboard")
-def dashboard(principal: Principal = Depends(require("dashboard.view")),
-              db: Session = Depends(get_db)):
-    """Only figures backed by real data. Finance is not built yet."""
-    zone = ZoneInfo(db.get(Clinic, principal.clinic_id).timezone)
-    today = datetime.now(zone).replace(hour=0, minute=0, second=0, microsecond=0)
-    result = {"patients": None, "appointments": None}
-    if "appointments.view" in principal.grants:
-        visits = select(func.count()).select_from(Appointment).where(
-            Appointment.starts_at >= today, Appointment.starts_at < today + timedelta(days=1))
-        if principal.grants["appointments.view"] is not None:
-            visits = visits.where(Appointment.branch_id.in_(principal.grants["appointments.view"]))
-        result["appointments"] = {
-            "today": db.scalar(visits.where(Appointment.status != "cancelled")),
-            "cancelled": db.scalar(visits.where(Appointment.status == "cancelled")),
-            "no_show": db.scalar(visits.where(Appointment.status == "no_show"))}
-    if "patients.view" not in principal.grants:
-        return result
-    base = select(func.count()).select_from(Patient).where(Patient.archived_at.is_(None))
-    if principal.grants["patients.view"] is not None:
-        base = base.where(Patient.branch_id.in_(principal.grants["patients.view"]))
-    result["patients"] = {
-        "total": db.scalar(base),
-        "new_today": db.scalar(base.where(Patient.created_at >= today)),
-        "new_this_month": db.scalar(base.where(Patient.created_at >= today.replace(day=1)))}
-    return result
+def home(branch_id: uuid.UUID | None = None,
+         principal: Principal = Depends(require("dashboard.view")), db: Session = Depends(get_db)):
+    return dashboard.overview(db, principal, branch_id)
 
 
 @router.get("/branches", response_model=list[BranchOut])

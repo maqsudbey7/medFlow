@@ -17,6 +17,7 @@ def test_api_never_crosses_clinics(a, b):
     assert owner_b.put(f"/patients/{pid}", body).status_code == 404
     assert owner_b.get("/patients", params={"q": "Karimov"}).json()["total"] == 0
     assert owner_b.get("/dashboard").json()["patients"]["total"] == 0
+    assert owner_b.get("/dashboard").json()["appointments"]["schedule"] == []
     assert [x["id"] for x in owner_b.get("/branches").json()] == [b["branch"]]
     assert all(u["email"] == b["email"] for u in owner_b.get("/users").json())
     assert all(log["entity_id"] != pid for log in owner_b.get("/audit-logs").json())

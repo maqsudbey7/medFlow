@@ -63,7 +63,7 @@ def price_lines(db: Session, principal: Principal, lines: list[LineIn],
 # ---------- dental chart ----------
 
 def list_conditions(db: Session) -> list[dict]:
-    return rows(db, "SELECT id, name, color FROM dental_conditions ORDER BY name")
+    return rows(db, "SELECT id, name, color, marks_missing FROM dental_conditions ORDER BY name")
 
 
 def add_condition(db: Session, principal: Principal, data: ConditionIn) -> dict:
@@ -82,7 +82,8 @@ def add_condition(db: Session, principal: Principal, data: ConditionIn) -> dict:
 def chart(db: Session, principal: Principal, patient_id: uuid.UUID) -> list[dict]:
     patients.get(db, principal, patient_id, "medical.view")
     found = rows(db, """
-        SELECT t.id, t.tooth, t.surfaces, t.condition_id, c.name AS condition, c.color, t.note,
+        SELECT t.id, t.tooth, t.surfaces, t.condition_id, c.name AS condition, c.color,
+               c.marks_missing, t.note,
                u.full_name AS author, t.created_at, t.retracted_at, t.retraction_reason
         FROM tooth_records t JOIN dental_conditions c ON c.id = t.condition_id
         JOIN users u ON u.id = t.created_by

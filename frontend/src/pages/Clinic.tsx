@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { CalendarDays, CalendarX2, TrendingUp, UserPlus, UsersRound, UserX, type LucideIcon } from "lucide-react";
 import { useAsk, useSend } from "../kit";
 import { RoleEditor } from "./RoleEditor";
 import { api, ApiError } from "../lib/api";
@@ -9,53 +8,10 @@ import { useMe } from "../lib/auth";
 import { formatPhone } from "../lib/format";
 import { useT, type Key } from "../lib/i18n";
 import type { Branch, Role, StaffUser } from "../lib/types";
-import { Button, Card, Empty, ErrorNote, Field, Loading, PageTitle, Select } from "../ui";
+import { Button, Card, ErrorNote, Field, Loading, PageTitle, Select } from "../ui";
 
 const useBranches = () => useQuery({ queryKey: ["branches"], queryFn: () => api<Branch[]>("/branches") });
 const useRoles = () => useQuery({ queryKey: ["roles"], queryFn: () => api<Role[]>("/roles") });
-
-const TILE: Partial<Record<Key, [LucideIcon, string]>> = {
-  "dash.visits": [CalendarDays, "bg-brand-50 text-brand-700"], "dash.cancelled": [CalendarX2, "bg-amber-100 text-amber-700"],
-  "dash.noShow": [UserX, "bg-red-100 text-red-700"], "dash.total": [UsersRound, "bg-teal-100 text-teal-700"],
-  "dash.today": [UserPlus, "bg-green-100 text-green-700"], "dash.month": [TrendingUp, "bg-violet-100 text-violet-700"],
-};
-
-export function Dashboard() {
-  const { t } = useT();
-  const data = useQuery({
-    queryKey: ["dashboard"],
-    queryFn: () => api<{
-      patients: { total: number; new_today: number; new_this_month: number } | null;
-      appointments: { today: number; cancelled: number; no_show: number } | null;
-    }>("/dashboard"),
-  });
-  if (data.error) return <ErrorNote error={data.error} onRetry={() => data.refetch()} />;
-  if (!data.data) return <Loading />;
-  const { patients, appointments } = data.data;
-  const stats: [Key, number][] = [
-    ...(appointments ? [["dash.visits", appointments.today], ["dash.cancelled", appointments.cancelled], ["dash.noShow", appointments.no_show]] as [Key, number][] : []),
-    ...(patients ? [["dash.total", patients.total], ["dash.today", patients.new_today], ["dash.month", patients.new_this_month]] as [Key, number][] : []),
-  ];
-  return (
-    <>
-      <PageTitle title={t("nav.dashboard")} />
-      {stats.length === 0 ? <Empty text={t("dash.empty")} /> : (
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-          {stats.map(([key, value]) => {
-            const [Icon, tone] = TILE[key] ?? [UsersRound, "bg-brand-50 text-brand-700"];
-            return (
-              <Card key={key}>
-                <span className={`mb-3 flex h-10 w-10 items-center justify-center rounded-xl ${tone}`}><Icon size={20} aria-hidden /></span>
-                <p className="text-3xl font-bold text-navy-900 tabular-nums">{value}</p>
-                <p className="mt-1 text-sm text-slate-500">{t(key)}</p>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-    </>
-  );
-}
 
 type NewStaff = { full_name: string; email: string; password: string; role_id: string; branch_id: string };
 

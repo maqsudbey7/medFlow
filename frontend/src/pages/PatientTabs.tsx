@@ -1,4 +1,4 @@
-/** Dental chart, treatment plans and account of one patient. */
+/** Treatment plans and account of one patient. */
 import { useState } from "react";
 import { Badge, QuickForm, Ready, Section, Table, useAsk, useGet, useMoney, useSend } from "../kit";
 import { useMe } from "../lib/auth";
@@ -8,95 +8,6 @@ import type { Patient } from "../lib/types";
 import { Button, Empty, ErrorNote, Field, Select } from "../ui";
 
 type Service = { id: string; name: string; price: number; is_active: boolean };
-type ToothRecord = {
-  id: string; tooth: number; surfaces: string; condition: string; color: string; note: string | null;
-  author: string; created_at: string; retracted_at: string | null; retraction_reason: string | null;
-};
-
-// FDI numbering, as seen by the dentist facing the patient.
-const UPPER = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
-const LOWER = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];
-const MILK_UPPER = [55, 54, 53, 52, 51, 61, 62, 63, 64, 65];
-const MILK_LOWER = [85, 84, 83, 82, 81, 71, 72, 73, 74, 75];
-
-export function Teeth({ patient }: { patient: Patient }) {
-  const { t } = useT();
-  const { can } = useMe();
-  const editable = can("medical.edit", patient.branch_id);
-  const records = useGet<ToothRecord[]>(`/patients/${patient.id}/teeth`);
-  const conditions = useGet<{ id: string; name: string; color: string }[]>("/dental-conditions");
-  const send = useSend();
-  const dialog = useAsk();
-  const [tooth, setTooth] = useState<number | null>(null);
-  const [milk, setMilk] = useState(false);
-  return (
-    <Ready queries={[records, conditions]}>{() => {
-      const current = records.data!.filter((r) => !r.retracted_at);
-      const row = (numbers: number[]) => (
-        <div className="flex justify-center gap-1">
-          {numbers.map((n) => {
-            const found = current.filter((r) => r.tooth === n);
-            return (
-              <button key={n} onClick={() => setTooth(n === tooth ? null : n)} aria-pressed={n === tooth}
-                aria-label={`${t("teeth.tooth")} ${n}: ${found.map((r) => r.condition).join(", ")}`}
-                title={found.map((r) => `${r.condition} ${r.surfaces}`).join(", ")}
-                className={`flex h-14 w-9 shrink-0 flex-col items-center justify-between rounded-lg border-2 py-1 text-xs tabular-nums hover:bg-brand-50 ${n === tooth ? "border-brand-600 bg-brand-50" : "border-slate-200 bg-white"}`}>
-                <span className="font-semibold">{n}</span>
-                <span className="flex flex-wrap justify-center gap-0.5">
-                  {found.slice(0, 4).map((r) => <span key={r.id} className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: r.color }} />)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      );
-      const shown = records.data!.filter((r) => !tooth || r.tooth === tooth).slice().reverse();
-      return (
-        <>
-          <Section title={t("tab.teeth")} actions={
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={milk} onChange={(e) => setMilk(e.target.checked)} />{t("teeth.milk")}</label>}>
-            <p className="mb-3 text-sm text-slate-600">{t("teeth.hint")}</p>
-            <div className="space-y-2 overflow-x-auto pb-2">
-              <div className="min-w-max space-y-2">{row(UPPER)}{milk && row(MILK_UPPER)}{milk && row(MILK_LOWER)}{row(LOWER)}</div>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-600">
-              {conditions.data!.map((c) => <span key={c.id} className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />{c.name}</span>)}
-            </div>
-          </Section>
-          {tooth && editable && (
-            <Section title={`${t("teeth.tooth")} ${tooth}`}>
-              <QuickForm key={tooth} busy={send.isPending} error={send.error}
-                fields={[
-                  { name: "condition_id", label: "teeth.condition", options: conditions.data!.map((c) => [c.id, c.name]) },
-                  { name: "surfaces", label: "teeth.surfaces", optional: true },
-                  { name: "note", label: "cal.note", optional: true },
-                ]}
-                onSubmit={(v) => send.mutateAsync({
-                  path: `/patients/${patient.id}/teeth`,
-                  // accept any order and case, send in the fixed M O D V L order
-                  body: { ...v, tooth, surfaces: [..."MODVL"].filter((s) => v.surfaces?.toUpperCase().includes(s)).join("") },
-                })} />
-            </Section>
-          )}
-          <Section title={t("teeth.history")}>
-            <Table empty={t("teeth.empty")} head={[t("cal.date"), t("teeth.tooth"), t("teeth.condition"), t("cal.note"), t("cal.doctor"), ""]}
-              rows={shown.map((r) => [
-                formatDate(r.created_at), r.tooth,
-                <span className={r.retracted_at ? "text-slate-500 line-through" : ""}>{r.condition} {r.surfaces}</span>,
-                r.retracted_at ? `${t("allergy.retracted")}: ${r.retraction_reason}` : r.note,
-                r.author,
-                editable && !r.retracted_at && <Button variant="secondary" onClick={async () => {
-                  const reason = await dialog.text(t("allergy.reason"));
-                  if (reason && reason.length >= 3) send.mutate({ path: `/teeth/${r.id}/retract`, body: { reason } });
-                }}>{t("allergy.retract")}</Button>,
-              ])} />
-          </Section>
-        </>
-      );
-    }}</Ready>
-  );
-}
-
 type Line = { service_id: string; quantity: number; discount: number; tooth: string };
 const emptyLine: Line = { service_id: "", quantity: 1, discount: 0, tooth: "" };
 const toBody = (lines: Line[]) => lines.filter((l) => l.service_id).map((l) => ({

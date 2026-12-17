@@ -13,7 +13,10 @@ import { ErrorNote, Loading } from "./ui";
 
 const queryClient: QueryClient = new QueryClient({
   defaultOptions: { queries: { retry: (count, error) => count < 2 && (error as ApiError).status === 0 } },
-  mutationCache: new MutationCache({ onSuccess: () => queryClient.invalidateQueries() }),
+  mutationCache: new MutationCache({ onSuccess: () => {
+    window.dispatchEvent(new Event("medflow:saved"));
+    return queryClient.invalidateQueries();
+  } }),
 });
 
 function Session() {

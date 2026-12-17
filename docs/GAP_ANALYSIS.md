@@ -8,7 +8,12 @@
 - Tekshirilmadi: haqiqiy telefon, ekran o‘quvchi, rang kontrasti, yuklama, tiklash, huquqiy va klinik ekspertiza.
 - `pip-audit` shu auditda qayta ishga tushirilmadi.
 
-## 1. Topilmalar
+## Holat yangilanishi (0.4.0)
+- **Tuzatildi, testlangan:** C1 (jonli proxy soni o‘lchab sozlanadi), C2, C3, H1, H2, H3, M1 (qisman: kesh va sahifa bo‘yicha yuklash), M2, M3, M5, M7.
+- **Bajarildi:** yangi bosh sahifa; bemorlar filtrlari; tibbiy karta (kasalliklar, dorilar, anamnez, klinik qaydlar), roziliklar, faoliyat tarixi; SVG odontogramma (H6 — stomatolog tasdig‘i kutilmoqda).
+- **Hali yo‘q:** C4 (backup), H4 (MFA), fayl/rentgen yuklash (xususiy obyekt ombori kerak), tish yozuvini qabulga bog‘lash, yuzali davolash rejasi, global filial tanlagich.
+
+## 1. Topilmalar (2026-12-18 audit, 0.3.0 holati)
 
 ### Critical
 | ID | Joy | Dalil | Ta’sir | Yechim | Qabul mezoni |

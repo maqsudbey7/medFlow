@@ -1,10 +1,11 @@
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from database import get_db
-from schemas import (AllergyIn, AllergyOut, ArchiveIn, PatientCreate, PatientOut, PatientPage,
+from schemas import (ConsentIn, MedicalEntryIn, AllergyIn, AllergyOut, ArchiveIn, PatientCreate, PatientOut, PatientPage,
                      PatientUpdate, RetractIn)
 from services import patients
 from services.access import Principal, require
@@ -15,10 +16,14 @@ router = APIRouter(prefix="/patients", tags=["patients"])
 @router.get("", response_model=PatientPage)
 def list_patients(q: str = Query("", max_length=100), archived: bool = False,
                   page: int = Query(1, ge=1, le=100_000), page_size: int = Query(20, ge=1, le=100),
+                  branch_id: uuid.UUID | None = None, registered_from: date | None = None,
+                  sort: str = Query("name", pattern="^(name|new|card)$"),
                   principal: Principal = Depends(require("patients.view")),
                   db: Session = Depends(get_db)):
-    items, total = patients.search(db, principal, q, archived, page, page_size)
-    return {"items": items, "total": total, "page": page, "page_size": page_size}
+    items, total = patients.search(db, principal, q, archived, page, page_size, branch_id,
+                                   registered_from, sort)
+    return {"items": patients.with_activity(db, principal, items), "total": total,
+            "page": page, "page_size": page_size}
 
 
 @router.post("", response_model=PatientOut, status_code=201)
@@ -64,3 +69,49 @@ def retract(patient_id: uuid.UUID, allergy_id: uuid.UUID, data: RetractIn,
             principal: Principal = Depends(require("medical.edit")),
             db: Session = Depends(get_db)):
     return patients.retract_allergy(db, principal, patient_id, allergy_id, data.reason)
+
+
+@router.get("/{patient_id}/record")
+def record(patient_id: uuid.UUID, principal: Principal = Depends(require("medical.view")),
+           db: Session = Depends(get_db)):
+    return patients.entries(db, principal, patient_id)
+
+
+@router.post("/{patient_id}/record", status_code=201)
+def add_record(patient_id: uuid.UUID, data: MedicalEntryIn,
+               principal: Principal = Depends(require("medical.edit")),
+               db: Session = Depends(get_db)):
+    return patients.add_entry(db, principal, patient_id, data)
+
+
+@router.post("/record/{entry_id}/retract", status_code=204)
+def retract_record(entry_id: uuid.UUID, data: RetractIn,
+                   principal: Principal = Depends(require("medical.edit")),
+                   db: Session = Depends(get_db)):
+    patients.withdraw(db, principal, "medical_entries", entry_id, data.reason)
+
+
+@router.get("/{patient_id}/consents")
+def consents(patient_id: uuid.UUID, principal: Principal = Depends(require("patients.view")),
+             db: Session = Depends(get_db)):
+    return patients.consents(db, principal, patient_id)
+
+
+@router.post("/{patient_id}/consents", status_code=201)
+def add_consent(patient_id: uuid.UUID, data: ConsentIn,
+                principal: Principal = Depends(require("patients.edit")),
+                db: Session = Depends(get_db)):
+    return patients.add_consent(db, principal, patient_id, data)
+
+
+@router.post("/consents/{consent_id}/revoke", status_code=204)
+def revoke_consent(consent_id: uuid.UUID, data: RetractIn,
+                   principal: Principal = Depends(require("patients.edit")),
+                   db: Session = Depends(get_db)):
+    patients.withdraw(db, principal, "patient_consents", consent_id, data.reason)
+
+
+@router.get("/{patient_id}/activity")
+def activity(patient_id: uuid.UUID, principal: Principal = Depends(require("audit.view")),
+             db: Session = Depends(get_db)):
+    return patients.activity(db, principal, patient_id)

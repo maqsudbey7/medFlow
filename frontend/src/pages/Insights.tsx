@@ -141,7 +141,7 @@ export function Audit() {
       <Ready queries={[logs]}>{() => (
         <Section title={t("nav.audit")}>
           <Table empty={t("rem.none")} head={[t("audit.time"), t("audit.user"), t("audit.action")]}
-            rows={logs.data!.map((l) => [time.format(new Date(l.created_at)), users.data?.find((u) => u.id === l.user_id)?.full_name ?? "—", <code className="text-xs">{l.action}</code>])} />
+            rows={logs.data!.map((l) => [time.format(new Date(l.created_at)), users.data?.find((u) => u.id === l.user_id)?.full_name ?? "—", t(`audit.${l.action}` as Key) || l.action])} />
           <div className="mt-3 flex gap-2">
             <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t("common.prev")}</Button>
             <Button variant="secondary" disabled={logs.data!.length < 50} onClick={() => setPage(page + 1)}>{t("common.next")}</Button>

@@ -7,7 +7,8 @@ export interface Me {
 export interface Patient {
   id: string; branch_id: string; card_number: number; last_name: string; first_name: string;
   middle_name: string | null; birth_date: string | null; gender: "male" | "female" | null;
-  phone: string; address: string | null; emergency_contact_name: string | null;
+  phone: string; address: string | null; phone2: string | null; email: string | null; notes: string | null;
+  last_visit?: string | null; next_visit?: string | null; balance?: number | null; emergency_contact_name: string | null;
   emergency_contact_phone: string | null; archived_at: string | null; version: number; created_at: string;
 }
 export interface Page<T> { items: T[]; total: number; page: number; page_size: number }

@@ -1,6 +1,7 @@
 import uuid
 from datetime import date, datetime, time
-from typing import Annotated
+from decimal import Decimal
+from typing import Annotated, Literal
 
 from pydantic import (AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints,
                       field_validator, model_validator)
@@ -51,6 +52,9 @@ class PatientFields(Strict):
     gender: Annotated[str, Field(pattern="^(male|female)$")] | None = None
     phone: Phone
     address: text(500) | None = None
+    phone2: Phone | None = None
+    email: EmailStr | None = None
+    notes: text(1000) | None = None
     emergency_contact_name: text(200) | None = None
     emergency_contact_phone: Phone | None = None
 
@@ -81,6 +85,9 @@ class PatientOut(Out):
     gender: str | None
     phone: str
     address: str | None
+    phone2: str | None
+    email: str | None
+    notes: str | None
     emergency_contact_name: str | None
     emergency_contact_phone: str | None
     archived_at: datetime | None
@@ -88,8 +95,14 @@ class PatientOut(Out):
     created_at: datetime
 
 
+class PatientRow(PatientOut):
+    last_visit: date | None = None
+    next_visit: str | None = None
+    balance: Decimal | None = None  # only for users who may see money
+
+
 class PatientPage(BaseModel):
-    items: list[PatientOut]
+    items: list[PatientRow]
     total: int
     page: int
     page_size: int
@@ -324,3 +337,15 @@ class HistoryOut(BaseModel):
     reason: str | None
     user_name: str
     created_at: str
+
+
+class MedicalEntryIn(Strict):
+    kind: Literal["condition", "medication", "history", "note"]
+    title: text(200)
+    details: text(2000) | None = None
+
+
+class ConsentIn(Strict):
+    kind: Literal["treatment", "data", "marketing"]
+    method: Literal["written", "verbal"]
+    note: text(500) | None = None
