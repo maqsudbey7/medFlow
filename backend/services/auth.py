@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from config import get_settings
 from database import bind_tenant
-from models import LoginAttempt, User, UserSession
+from models import Clinic, LoginAttempt, User, UserSession
 from services import audit
 from services.access import Principal
 from utils.errors import AppError
@@ -17,12 +17,9 @@ def _check_rate_limit(db: Session, email: str, ip: str) -> None:
     since = datetime.now(timezone.utc) - timedelta(minutes=settings.login_window_minutes)
     failed = select(func.count()).select_from(LoginAttempt).where(
         LoginAttempt.succeeded.is_(False), LoginAttempt.created_at > since, LoginAttempt.ip == ip)
-    by_email = select(func.count()).select_from(LoginAttempt).where(
-        LoginAttempt.succeeded.is_(False), LoginAttempt.created_at > since,
-        LoginAttempt.email == email)
+    # Deliberately no block keyed on the address alone: strangers could lock anyone out.
     if db.scalar(failed.where(LoginAttempt.email == email)) >= settings.login_max_failures \
-            or db.scalar(failed) >= settings.login_max_failures_per_ip \
-            or db.scalar(by_email) >= settings.login_max_failures_per_email:
+            or db.scalar(failed) >= settings.login_max_failures_per_ip:
         raise AppError(429, "too_many_attempts")
 
 
@@ -40,6 +37,8 @@ def login(db: Session, email: str, password: str, ip: str) -> str:
         raise AppError(401, "invalid_credentials")
 
     bind_tenant(db, found.clinic_id)
+    if db.get(Clinic, found.clinic_id).is_demo and not get_settings().demo_allowed:
+        raise AppError(401, "invalid_credentials")
     token = new_token()
     now = datetime.now(timezone.utc)
     session = UserSession(clinic_id=found.clinic_id, user_id=found.user_id,

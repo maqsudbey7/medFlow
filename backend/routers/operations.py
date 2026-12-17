@@ -1,7 +1,7 @@
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -182,13 +182,19 @@ def edit_item(item_id: uuid.UUID, data: ItemIn, p: Principal = who("inventory.ma
 
 
 @router.post("/stock-movements", status_code=201)
-def add_movement(data: MovementIn, p: Principal = who("inventory.manage"), db: Session = DB):
+def add_movement(data: MovementIn, p: Principal = who("inventory.view"), db: Session = DB):
     return operations.move(db, p, data)
 
 
 @router.get("/lab-orders")
 def lab(p: Principal = who("lab.view"), db: Session = DB):
     return operations.lab_orders(db, p)
+
+
+@router.get("/lab-orders/patients")
+def lab_patient_search(q: str = Query(min_length=2, max_length=100),
+                       p: Principal = who("lab.manage"), db: Session = DB):
+    return operations.lab_patients(db, p, q.strip())
 
 
 @router.post("/lab-orders", status_code=201)

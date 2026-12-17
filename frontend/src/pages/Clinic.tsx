@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { CalendarDays, CalendarX2, TrendingUp, UserPlus, UsersRound, UserX, type LucideIcon } from "lucide-react";
 import { useAsk, useSend } from "../kit";
+import { RoleEditor } from "./RoleEditor";
 import { api, ApiError } from "../lib/api";
 import { useMe } from "../lib/auth";
 import { formatPhone } from "../lib/format";
@@ -75,6 +76,7 @@ export function Staff() {
     mutationFn: (u: StaffUser) => api(`/users/${u.id}/status`, "PUT", { is_active: !u.is_active }),
   });
   const change = useSend();
+  const [editing, setEditing] = useState("");
   const dialog = useAsk();
   const roleName = (id: string) => roles.data?.find((r) => r.id === id)?.[`name_${lang}`] ?? "";
   const branchName = (id: string | null) => id ? branches.data?.find((b) => b.id === id)?.name ?? "" : t("common.allBranches");
@@ -110,6 +112,9 @@ export function Staff() {
           <ul className="divide-y divide-slate-100">
             {users.data?.map((u) => (
               <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                {editing === u.id && roles.data && branches.data && (
+                  <div className="order-last w-full"><RoleEditor user={u} roles={roles.data} branches={branches.data} onClose={() => setEditing("")} /></div>
+                )}
                 <div>
                   <p className="font-medium">{u.full_name} {!u.is_active && <span className="rounded bg-slate-200 px-2 py-0.5 text-xs">{t("common.inactive")}</span>}</p>
                   <p className="text-slate-500">{u.email}</p>
@@ -117,12 +122,7 @@ export function Staff() {
                 <p className="text-slate-600">{u.assignments.map((a) => `${roleName(a.role_id)} · ${branchName(a.branch_id)}`).join(", ")}</p>
                 {can("users.manage") && u.id !== me.user.id && (
                   <div className="flex flex-wrap items-center gap-2">
-                    <select aria-label={`${u.full_name}: ${t("staff.changeRole")}`} className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm"
-                      value="" onChange={(e) => e.target.value && change.mutate({ path: `/users/${u.id}/roles`, method: "PUT",
-                        body: { assignments: [{ role_id: e.target.value, branch_id: u.assignments[0]?.branch_id ?? null }] } })}>
-                      <option value="">{t("staff.changeRole")}</option>
-                      {roles.data?.map((r) => <option key={r.id} value={r.id}>{r[`name_${lang}`]}</option>)}
-                    </select>
+                    <Button variant="secondary" aria-expanded={editing === u.id} onClick={() => setEditing(editing === u.id ? "" : u.id)}>{t("staff.changeRole")}</Button>
                     <Button variant="secondary" onClick={async () => {
                       const password = await dialog.text(t("staff.resetPrompt"), "", "password");
                       if (password) change.mutate({ path: `/users/${u.id}/password`, body: { password } });

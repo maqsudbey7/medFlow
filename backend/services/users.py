@@ -96,8 +96,12 @@ def _manageable(db: Session, principal: Principal, user_id: uuid.UUID):
     return user, links
 
 
-def set_assignments(db: Session, principal: Principal, user_id: uuid.UUID, assignments) -> UserOut:
+def set_assignments(db: Session, principal: Principal, user_id: uuid.UUID, assignments,
+                    expected=None) -> UserOut:
     user, old = _manageable(db, principal, user_id)
+    if expected is not None and {(a.role_id, a.branch_id) for a in expected} \
+            != {(x.role_id, x.branch_id) for x in old}:
+        raise AppError(409, "version_conflict")
     links = _links(db, principal, user.id, assignments)
     before = [[str(x.role_id), str(x.branch_id)] for x in old]
     db.execute(delete(UserRole).where(UserRole.user_id == user.id))

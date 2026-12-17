@@ -26,6 +26,7 @@ class Clinic(Base):
     timezone: Mapped[str] = mapped_column(server_default=FetchedValue())
     currency: Mapped[str] = mapped_column(String(3), server_default=FetchedValue())
     is_active: Mapped[bool] = mapped_column(server_default=FetchedValue())
+    is_demo: Mapped[bool] = mapped_column(server_default=FetchedValue())
     next_card_number: Mapped[int] = mapped_column(server_default=FetchedValue())
     created_at: Mapped[datetime] = _now()
 

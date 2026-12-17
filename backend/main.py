@@ -50,6 +50,8 @@ async def request_context(request: Request, call_next):
         response = _error(500, "internal_error", {"request_id": request_id})
     logger.info(json.dumps({"request_id": request_id, "method": request.method,
                             "path": request.url.path, "status": response.status_code,
+                            # count only (no addresses): tells the operator the proxy depth
+                            "xff_hops": len([p for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]),
                             "ms": round((time.perf_counter() - started) * 1000, 1)}))
     response.headers.update({
         "X-Request-ID": request_id,

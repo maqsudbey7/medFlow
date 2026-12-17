@@ -21,6 +21,14 @@ def verify_password(password_hash: str | None, password: str) -> bool:
     return password_hash is not None
 
 
+_COMMON = {"1234567890", "0123456789", "password123", "qwertyuiop", "1q2w3e4r5t",
+           "password1234", "admin12345", "qwerty12345", "parol12345", "stomatolog"}
+
+
+def is_weak_password(password: str) -> bool:
+    return password.lower() in _COMMON or len(set(password)) < 4
+
+
 def new_token() -> str:
     return secrets.token_urlsafe(32)
 

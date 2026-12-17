@@ -28,6 +28,7 @@ PERMISSIONS = [
     "finance.approve",
     "inventory.view",
     "inventory.manage",
+    "inventory.consume",
     "lab.view",
     "lab.manage",
     "reports.view",
@@ -52,12 +53,12 @@ ROLE_TEMPLATES: dict[str, tuple[str, str, list[str]]] = {
 # Grants added by the operations modules (mirrors migration 0003).
 _EXTRA = {
     "receptionist": ["services.view", "finance.view", "finance.collect"],
-    "dentist": ["services.view", "inventory.view", "lab.view", "lab.manage"],
-    "assistant": ["services.view", "inventory.view", "lab.view"],
+    "dentist": ["services.view", "inventory.view", "inventory.consume", "lab.view", "lab.manage"],
+    "assistant": ["services.view", "inventory.view", "inventory.consume", "lab.view"],
     "cashier": ["services.view", "finance.view", "finance.collect"],
     "accountant": ["services.view", "finance.view", "finance.collect", "finance.approve",
                    "reports.view"],
-    "inventory_manager": ["inventory.view", "inventory.manage"],
+    "inventory_manager": ["inventory.view", "inventory.manage", "inventory.consume"],
     "lab_employee": ["lab.view", "lab.manage"],
 }
 for _code, _extra in _EXTRA.items():

@@ -6,6 +6,7 @@ from pydantic import (AfterValidator, BaseModel, ConfigDict, EmailStr, Field, St
                       field_validator, model_validator)
 
 from utils.phone import normalize_phone
+from utils.security import is_weak_password
 
 
 def text(max_length: int, min_length: int = 1):
@@ -14,7 +15,13 @@ def text(max_length: int, min_length: int = 1):
 
 
 Phone = Annotated[str, Field(max_length=32), AfterValidator(normalize_phone)]
-Password = Annotated[str, Field(min_length=10, max_length=128)]
+def _strong(value: str) -> str:
+    if is_weak_password(value):
+        raise ValueError("weak_password")
+    return value
+
+
+Password = Annotated[str, Field(min_length=10, max_length=128), AfterValidator(_strong)]
 
 
 class Strict(BaseModel):
@@ -142,6 +149,7 @@ class UserCreate(Strict):
 
 
 class AssignmentsIn(Strict):
+    expected: list[Assignment] | None = None  # what the editor saw
     assignments: Annotated[list[Assignment], Field(min_length=1, max_length=50)]
 
 

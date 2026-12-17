@@ -55,6 +55,14 @@ def ensure_demo(db: Session) -> None:
             must_change_password=False)
         _sample_data(db, clinic, owner)
     clinic_id = owner.clinic_id
+    db.execute(text("UPDATE clinics SET is_demo = true, is_active = true WHERE id = :c"),
+               {"c": clinic_id})
+    # Undo what a visitor may have left: extra accounts and a switched-off main branch.
+    db.execute(text("UPDATE users SET is_active = false WHERE clinic_id = :c AND email LIKE '%@%'"),
+               {"c": clinic_id})
+    db.execute(text("UPDATE branches SET is_active = true WHERE clinic_id = :c AND id = "
+                    "(SELECT id FROM branches WHERE clinic_id = :c ORDER BY created_at LIMIT 1)"),
+               {"c": clinic_id})
     roles = {r.code: r for r in db.scalars(select(Role).where(Role.clinic_id == clinic_id))}
     for code, (_, _, permissions) in ROLE_TEMPLATES.items():
         db.execute(delete(RolePermission).where(RolePermission.role_id == roles[code].id))
@@ -75,6 +83,13 @@ def ensure_demo(db: Session) -> None:
         db.execute(text("DELETE FROM login_attempts WHERE email = :e"), {"e": login})
     db.flush()
     _sample_doctor(db, clinic_id)
+
+
+def disable_demo(db: Session) -> None:
+    """Called at start-up whenever the demo is not allowed: closes it, keeps the data."""
+    db.execute(text("UPDATE sessions SET revoked_at = now() WHERE revoked_at IS NULL AND "
+                    "clinic_id IN (SELECT id FROM clinics WHERE is_demo)"))
+    db.execute(text("UPDATE clinics SET is_active = false WHERE is_demo"))
 
 
 def _sample_data(db: Session, clinic: Clinic, owner: User) -> None:

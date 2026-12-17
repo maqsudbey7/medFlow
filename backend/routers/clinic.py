@@ -116,7 +116,7 @@ def user_status(user_id: uuid.UUID, data: UserStatusIn,
 def user_roles(user_id: uuid.UUID, data: AssignmentsIn,
                principal: Principal = Depends(require("users.manage")),
                db: Session = Depends(get_db)):
-    return users.set_assignments(db, principal, user_id, data.assignments)
+    return users.set_assignments(db, principal, user_id, data.assignments, data.expected)
 
 
 @router.post("/users/{user_id}/password", status_code=204)

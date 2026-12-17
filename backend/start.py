@@ -11,11 +11,32 @@ import sys
 import psycopg
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from psycopg import sql
 from sqlalchemy import create_engine, make_url, text
 from sqlalchemy.orm import Session
 
+from config import get_settings
+
 APP_ROLE = "medflow_app"
+
+
+def migrate(owner) -> None:
+    """Upgrade, unless the database is newer than this code (a rolled back release).
+    Migrations only add things, so an older release can run on a newer schema."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    config = Config(os.path.join(here, "alembic.ini"))
+    engine = create_engine(owner)
+    with engine.connect() as conn:
+        has_table = conn.execute(text("SELECT to_regclass('alembic_version')")).scalar()
+        current = conn.execute(text("SELECT version_num FROM alembic_version")).scalar() \
+            if has_table else None
+    engine.dispose()
+    known = {script.revision for script in ScriptDirectory.from_config(config).walk_revisions()}
+    if current and current not in known:
+        print(f"Database revision {current} is newer than this release: migrations skipped")
+        return
+    command.upgrade(config, "head")
 
 
 def main() -> None:
@@ -38,8 +59,7 @@ def main() -> None:
     os.environ["MEDFLOW_OWNER_DATABASE_URL"] = owner.render_as_string(hide_password=False)
     app_url = owner.set(username=APP_ROLE, password=password).render_as_string(hide_password=False)
     os.environ["MEDFLOW_DATABASE_URL"] = app_url
-    command.upgrade(Config(os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                        "alembic.ini")), "head")
+    migrate(owner)
 
     email = os.environ.get("MEDFLOW_FIRST_OWNER_EMAIL", "").strip()
     first_password = os.environ.get("MEDFLOW_FIRST_OWNER_PASSWORD", "")
@@ -59,14 +79,16 @@ def main() -> None:
                 print("First clinic created")
         engine.dispose()
 
-    if os.environ.get("MEDFLOW_DEMO", "").lower() == "true":
-        from services.demo import ensure_demo
-        engine = create_engine(owner)
-        with Session(engine) as db:
-            ensure_demo(db)
-            db.commit()
-        engine.dispose()
-        print("Demo clinic is ready")
+    settings = get_settings()
+    if settings.demo and not settings.demo_allowed:
+        sys.exit("MEDFLOW_DEMO is not allowed in production. Set MEDFLOW_ENVIRONMENT=demo "
+                 "for a test site, or remove MEDFLOW_DEMO.")
+    engine = create_engine(owner)
+    with Session(engine) as db:
+        from services.demo import disable_demo, ensure_demo
+        (ensure_demo if settings.demo_allowed else disable_demo)(db)
+        db.commit()
+    engine.dispose()
 
     if "--check" in sys.argv:
         with create_engine(app_url).connect() as conn:
@@ -80,7 +102,7 @@ def main() -> None:
             del os.environ[name]
     os.execvp("uvicorn", ["uvicorn", "main:app", "--host", "0.0.0.0",
                           "--port", os.environ.get("PORT", "8000"),
-                          "--proxy-headers", "--forwarded-allow-ips", "*"])
+                          "--no-proxy-headers"])
 
 
 if __name__ == "__main__":

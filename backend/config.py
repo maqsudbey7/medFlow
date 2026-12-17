@@ -20,8 +20,13 @@ class Settings(BaseSettings):
     login_max_failures_per_ip: int = 30
     login_window_minutes: int = 15
     demo: bool = False  # public demo clinic, see services/demo.py
+    trusted_proxy_hops: int = 0  # reverse proxies that append to X-Forwarded-For
     static_dir: str | None = None  # built frontend; set in the single-service image
-    login_max_failures_per_email: int = 20
+
+    @property
+    def demo_allowed(self) -> bool:
+        """Needs both MEDFLOW_DEMO=true and a non-production environment."""
+        return self.demo and self.environment != "production"
 
     @field_validator("database_url", "owner_database_url")
     @classmethod

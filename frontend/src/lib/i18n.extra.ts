@@ -1,5 +1,9 @@
 /** [key, uzbek, russian] — one line per phrase keeps both languages in step. */
 export const extra = [
+  ["error.demo_read_only", "Demo rejimida bu sozlamani o‘zgartirib bo‘lmaydi", "В демо-режиме эту настройку изменить нельзя"],
+  ["error.invoice_other_branch", "Hisob boshqa filialga tegishli", "Счёт относится к другому филиалу"],
+  ["perm.inventory.consume", "Material sarfini yozish", "Списание материалов на приём"],
+  ["staff.assignments", "Rol va filiallar", "Роли и филиалы"], ["staff.addAssignment", "Yana rol qo‘shish", "Добавить роль"],
   ["login.name", "Login yoki email", "Логин или email"],
   ["login.demo", "Demo: rolni tanlang (parol = login)", "Демо: выберите роль (пароль = логин)"],
   ["nav.menu", "Menyu", "Меню"], ["nav.more", "Yana", "Ещё"],

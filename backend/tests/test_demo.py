@@ -1,9 +1,16 @@
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from config import get_settings
 from conftest import Api, owner_engine
 from main import app
 from services.demo import ACCOUNTS, ensure_demo
+
+
+@pytest.fixture(autouse=True)
+def demo_on(monkeypatch):
+    monkeypatch.setattr(get_settings(), "demo", True)
 
 
 def seed():
@@ -35,5 +42,6 @@ def test_demo_accounts_cannot_be_taken_over_and_see_no_other_clinic(a):
     assert all("@" not in u["email"] for u in admin.get("/users").json())
 
 
-def test_accounts_are_listed_only_when_the_demo_is_on():
+def test_accounts_are_listed_only_when_the_demo_is_on(monkeypatch):
+    monkeypatch.setattr(get_settings(), "demo", False)
     assert TestClient(app).get("/api/v1/auth/demo").json() == {"accounts": []}

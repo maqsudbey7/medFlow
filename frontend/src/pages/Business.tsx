@@ -4,7 +4,7 @@ import { Badge, QuickForm, Ready, Section, Table, useAsk, useGet, useMoney, useS
 import { useMe } from "../lib/auth";
 import { formatDate } from "../lib/format";
 import { useT, type Key } from "../lib/i18n";
-import type { Branch, Page, Patient } from "../lib/types";
+import type { Branch } from "../lib/types";
 import { Button, Empty, ErrorNote, Field, PageTitle, Select } from "../ui";
 
 function useBranch(permission: string) {
@@ -161,6 +161,7 @@ export function Inventory() {
   const moves = useGet<Movement[]>(`/stock-movements?branch_id=${branchId}`, !!branchId);
   const send = useSend();
   const manage = can("inventory.manage", branchId);
+  const consumeOnly = !manage && can("inventory.consume", branchId);
   return (
     <>
       <PageTitle title={t("nav.inventory")}><BranchSelect branch={branch} /></PageTitle>
@@ -189,6 +190,17 @@ export function Inventory() {
                 onSubmit={(body) => send.mutateAsync({ path: "/stock-movements", body: { ...body, branch_id: branchId } })} />
             </Section>
           )}
+          {consumeOnly && stock.data!.length > 0 && (
+            <Section title={t("stock.consume")}>
+              <QuickForm busy={send.isPending} error={send.error}
+                fields={[
+                  { name: "item_id", label: "stock.item", options: stock.data!.map((s) => [s.id, `${s.name} (${s.quantity} ${s.unit})`]) },
+                  { name: "quantity", label: "plan.quantity", type: "number", step: "0.001", min: "0" },
+                  { name: "reason", label: "pay.reason", optional: true },
+                ]}
+                onSubmit={(body) => send.mutateAsync({ path: "/stock-movements", body: { ...body, kind: "consume", branch_id: branchId } })} />
+            </Section>
+          )}
           {manage && me.permissions["inventory.manage"] === null && (
             <Section title={t("stock.newItem")}>
               <QuickForm busy={send.isPending} error={send.error}
@@ -215,7 +227,8 @@ export function Lab() {
   const list = useGet<LabOrder[]>("/lab-orders");
   const send = useSend();
   const [search, setSearch] = useState("");
-  const found = useGet<Page<Patient>>(`/patients?${new URLSearchParams({ q: search, page_size: "8" })}`, can("patients.view") && search.length >= 2);
+  const found = useGet<{ id: string; branch_id: string; card_number: number; name: string }[]>(
+    `/lab-orders/patients?${new URLSearchParams({ q: search })}`, can("lab.manage") && search.trim().length >= 2);
   const manage = can("lab.manage");
   return (
     <>
@@ -236,13 +249,13 @@ export function Lab() {
           )}
         </Section>
       )}</Ready>
-      {manage && can("patients.view") && (
+      {manage && (
         <Section title={t("lab.new")}>
           <div className="mb-3"><Field label={t("cal.findPatient")} value={search} onChange={(e) => setSearch(e.target.value)} /></div>
-          {!!found.data?.items.length && (
+          {!!found.data?.length && (
             <QuickForm key={search} busy={send.isPending} error={send.error}
               fields={[
-                { name: "patient", label: "cal.patient", options: found.data.items.map((p) => [`${p.id}|${p.branch_id}`, `${p.last_name} ${p.first_name} · ${p.phone}`]) },
+                { name: "patient", label: "cal.patient", options: found.data.map((p) => [`${p.id}|${p.branch_id}`, `${p.name} · №${p.card_number}`]) },
                 { name: "partner", label: "lab.partner" }, { name: "description", label: "lab.description" },
                 { name: "tooth", label: "plan.toothOptional", type: "number", optional: true },
                 { name: "cost", label: "lab.cost", type: "number", min: "0", initial: "0" },

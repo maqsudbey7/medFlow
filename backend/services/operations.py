@@ -69,7 +69,11 @@ def save_item(db: Session, principal: Principal, data: ItemIn,
 
 
 def move(db: Session, principal: Principal, data: MovementIn) -> dict:
-    require_branch(principal, "inventory.manage", data.branch_id)
+    permission = "inventory.consume" if data.kind == "consume" \
+        and not principal.covers("inventory.manage", data.branch_id) else "inventory.manage"
+    if permission not in principal.grants:
+        raise forbidden()
+    require_branch(principal, permission, data.branch_id)
     must(db, "branches", data.branch_id)
     must(db, "inventory_items", data.item_id, lock=True)  # serialises the balance check
     quantity = -data.quantity if data.kind in ("consume", "writeoff") else data.quantity
@@ -101,10 +105,22 @@ def lab_orders(db: Session, principal: Principal) -> list[dict]:
     return found
 
 
+def lab_patients(db: Session, principal: Principal, query: str) -> list[dict]:
+    """Just enough to pick a patient: no phone, no medical data."""
+    like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    return rows(db, """
+        SELECT id, branch_id, card_number, last_name || ' ' || first_name AS name FROM patients
+        WHERE archived_at IS NULL AND (:all OR branch_id = ANY(:branches))
+          AND (last_name || ' ' || first_name ILIKE :like
+               OR first_name || ' ' || last_name ILIKE :like)
+        ORDER BY last_name, first_name LIMIT 8""", like=like, **_scope(principal, "lab.manage"))
+
+
 def add_lab_order(db: Session, principal: Principal, data: LabIn) -> dict:
     require_branch(principal, "lab.manage", data.branch_id)
     must(db, "branches", data.branch_id)
-    patients.get(db, principal, data.patient_id)
+    # Scoped by lab.manage: a technician needs no access to patient records.
+    patients.get(db, principal, data.patient_id, "lab.manage")
     saved = insert(db, "lab_orders", principal, **data.model_dump(), created_by=principal.user_id)
     audit.record(db, principal, "lab.ordered", "lab_order", saved["id"])
     db.commit()

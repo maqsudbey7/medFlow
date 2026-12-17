@@ -171,6 +171,8 @@ def pay(db: Session, principal: Principal, data: PaymentIn) -> dict:
     due = None
     if data.invoice_id:
         invoice = _invoice(db, data.invoice_id, data.patient_id)
+        if invoice["branch_id"] != data.branch_id:
+            raise AppError(409, "invoice_other_branch")
         due = invoice["total"] - invoice["paid"]
         if data.amount > due:
             raise AppError(409, "amount_exceeds_due", {"due": str(due)})
@@ -193,6 +195,8 @@ def use_advance(db: Session, principal: Principal, payment_id: uuid.UUID,
     require_branch(principal, "finance.collect", payment["branch_id"])
     _lock_patient(db, principal, payment["patient_id"])
     invoice = _invoice(db, invoice_id, payment["patient_id"])
+    # Using an advance across branches needs rights in both of them.
+    require_branch(principal, "finance.collect", invoice["branch_id"])
     amount = min(_unused(db, payment), invoice["total"] - invoice["paid"])
     if amount <= 0:
         raise AppError(409, "nothing_to_allocate")
@@ -208,6 +212,8 @@ def refund(db: Session, principal: Principal, data: RefundIn) -> dict:
     require_branch(principal, "finance.approve", payment["branch_id"])
     _lock_patient(db, principal, payment["patient_id"])
     if data.invoice_id:
+        target = _invoice(db, data.invoice_id, payment["patient_id"])
+        require_branch(principal, "finance.approve", target["branch_id"])
         available = value(db, """
             SELECT (SELECT COALESCE(SUM(amount), 0) FROM payment_allocations
                     WHERE payment_id = :p AND invoice_id = :i)

@@ -8,11 +8,15 @@ from sqlalchemy.orm import Session
 
 from config import get_settings
 from database import bind_tenant, get_db
-from models import RolePermission, User, UserRole, UserSession
+from models import Clinic, RolePermission, User, UserRole, UserSession
 from utils.errors import AppError, forbidden
+from utils.net import client_ip
 from utils.security import token_hash
 
 SESSION_COOKIE = "medflow_session"
+# In the shared demo these can be read but not changed.
+DEMO_LOCKED = {"branches.manage", "users.manage", "roles.manage", "schedule.manage",
+               "services.manage"}
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
@@ -23,6 +27,7 @@ class Principal:
     ip: str | None
     # permission -> allowed branch ids, or None for every branch
     grants: dict[str, set[uuid.UUID] | None] = field(default_factory=dict)
+    demo: bool = False
 
     @property
     def user_id(self) -> uuid.UUID:
@@ -78,6 +83,9 @@ def authenticate(request: Request, db: Session = Depends(get_db)) -> Principal:
     if session.revoked_at or session.expires_at <= now or session.last_seen_at + idle <= now \
             or not user.is_active:
         raise AppError(401, "session_expired")
+    clinic = db.get(Clinic, user.clinic_id)
+    if not clinic.is_active or (clinic.is_demo and not get_settings().demo_allowed):
+        raise AppError(401, "session_expired")
     if request.method in UNSAFE_METHODS \
             and request.headers.get("X-CSRF-Token", "") != session.csrf_token:
         raise forbidden("csrf_failed")
@@ -86,7 +94,8 @@ def authenticate(request: Request, db: Session = Depends(get_db)) -> Principal:
         session.last_seen_at = now
         db.commit()
     return Principal(user=user, session=session, grants=load_grants(db, user.id),
-                     ip=request.client.host if request.client else None)
+                     demo=clinic.is_demo,
+                     ip=client_ip(request))
 
 
 def current_user(principal: Principal = Depends(authenticate)) -> Principal:
@@ -96,8 +105,10 @@ def current_user(principal: Principal = Depends(authenticate)) -> Principal:
 
 
 def require(permission: str):
-    def dependency(principal: Principal = Depends(current_user)) -> Principal:
+    def dependency(request: Request, principal: Principal = Depends(current_user)) -> Principal:
         if permission not in principal.grants:
             raise forbidden()
+        if principal.demo and permission in DEMO_LOCKED and request.method in UNSAFE_METHODS:
+            raise forbidden("demo_read_only")
         return principal
     return dependency
