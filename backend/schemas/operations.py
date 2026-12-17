@@ -31,6 +31,7 @@ class ToothIn(Strict):
     surfaces: Annotated[str, Field(pattern="^M?O?D?V?L?$")] = ""
     condition_id: uuid.UUID
     note: text(500) | None = None
+    appointment_id: uuid.UUID | None = None
 
     @model_validator(mode="after")
     def fdi(self):
@@ -49,6 +50,9 @@ class LineIn(Strict):
     quantity: Annotated[int, Field(ge=1, le=100)] = 1
     discount: Money = Decimal(0)
     tooth: Tooth | None = None
+    surfaces: Annotated[str, Field(pattern="^M?O?D?V?L?$")] = ""
+    doctor_id: uuid.UUID | None = None
+    duration_min: Annotated[int, Field(ge=5, le=480)] | None = None
 
 
 class PlanIn(Strict):
@@ -105,6 +109,7 @@ class ShiftOpenIn(Strict):
 
 class ShiftCloseIn(Strict):
     counted_amount: Money
+    difference_reason: text(500) | None = None
 
 
 class ExpenseIn(Strict):
@@ -157,6 +162,7 @@ class LabStatusIn(Strict):
 
 
 class TaskIn(Strict):
+    category: Literal["confirm", "missed", "treatment", "return", "plan", "debt", "other"] = "other"
     patient_id: uuid.UUID
     title: text(300)
     due_date: date

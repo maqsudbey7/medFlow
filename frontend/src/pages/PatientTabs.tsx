@@ -4,14 +4,17 @@ import { Badge, QuickForm, Ready, Section, Table, useAsk, useGet, useMoney, useS
 import { useMe } from "../lib/auth";
 import { formatDate } from "../lib/format";
 import { useT, type Key } from "../lib/i18n";
+import { printDocument } from "../lib/print";
 import type { Patient } from "../lib/types";
 import { Button, Empty, ErrorNote, Field, Select } from "../ui";
 
 type Service = { id: string; name: string; price: number; is_active: boolean };
-type Line = { service_id: string; quantity: number; discount: number; tooth: string };
-const emptyLine: Line = { service_id: "", quantity: 1, discount: 0, tooth: "" };
+type Line = { service_id: string; quantity: number; discount: number; tooth: string; surfaces: string; doctor_id: string; duration: string };
+const emptyLine: Line = { service_id: "", quantity: 1, discount: 0, tooth: "", surfaces: "", doctor_id: "", duration: "" };
 const toBody = (lines: Line[]) => lines.filter((l) => l.service_id).map((l) => ({
   service_id: l.service_id, quantity: l.quantity || 1, discount: String(l.discount || 0), tooth: l.tooth ? Number(l.tooth) : null,
+  surfaces: [..."MODVL"].filter((s) => l.surfaces.toUpperCase().includes(s)).join(""),
+  doctor_id: l.doctor_id || null, duration_min: l.duration ? Number(l.duration) : null,
 }));
 
 function Lines({ lines, set, services, discount, teeth }: {
@@ -19,6 +22,8 @@ function Lines({ lines, set, services, discount, teeth }: {
 }) {
   const { t } = useT();
   const money = useMoney();
+  const { can } = useMe();
+  const doctors = useGet<{ user_id: string; full_name: string }[]>("/doctors", teeth && can("appointments.view"));
   const patch = (i: number, value: Partial<Line>) => set(lines.map((l, j) => (i === j ? { ...l, ...value } : l)));
   return (
     <div className="space-y-2">
@@ -31,6 +36,11 @@ function Lines({ lines, set, services, discount, teeth }: {
             </Select>
           </div>
           {teeth && <div className="w-32"><Field label={t("plan.toothOptional")} type="number" min={11} max={85} value={line.tooth} onChange={(e) => patch(i, { tooth: e.target.value })} /></div>}
+          {teeth && <div className="w-40"><Field label={t("plan.surfaces")} maxLength={5} value={line.surfaces} onChange={(e) => patch(i, { surfaces: e.target.value })} /></div>}
+          {teeth && <div className="w-44"><Select label={t("plan.doctor")} value={line.doctor_id} onChange={(e) => patch(i, { doctor_id: e.target.value })}>
+            <option value="">—</option>{doctors.data?.map((d) => <option key={d.user_id} value={d.user_id}>{d.full_name}</option>)}
+          </Select></div>}
+          {teeth && <div className="w-32"><Field label={t("plan.duration")} type="number" min={5} max={480} step={5} value={line.duration} onChange={(e) => patch(i, { duration: e.target.value })} /></div>}
           <div className="w-20"><Field label={t("plan.quantity")} type="number" min={1} max={100} value={line.quantity || ""} onChange={(e) => patch(i, { quantity: Number(e.target.value) })} /></div>
           {discount && <div className="w-32"><Field label={t("plan.discount")} type="number" min={0} value={line.discount || ""} onChange={(e) => patch(i, { discount: Number(e.target.value) })} /></div>}
         </div>
@@ -40,8 +50,8 @@ function Lines({ lines, set, services, discount, teeth }: {
   );
 }
 
-type PlanItem = { id: string; name: string; tooth: number | null; quantity: number; amount: number; status: string; next_statuses: string[] };
-type Plan = { id: string; title: string; status: string; approval_note: string | null; total: number; created_at: string; items: PlanItem[] };
+type PlanItem = { surfaces: string; id: string; name: string; tooth: number | null; quantity: number; amount: number; status: string; next_statuses: string[] };
+type Plan = { progress: string; id: string; title: string; status: string; approval_note: string | null; total: number; created_at: string; items: PlanItem[] };
 
 const ITEM_ACTION: Record<string, Key> = { in_progress: "item.start", completed: "item.finish", cancelled: "item.drop" };
 
@@ -68,14 +78,19 @@ export function Plans({ patient }: { patient: Patient }) {
         {plans.data!.map((plan) => (
           <Section key={plan.id} title={`${plan.title} · ${formatDate(plan.created_at)}`} actions={
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={plan.status === "approved" ? "green" : plan.status === "cancelled" ? "slate" : "amber"}>{t(`plan.${plan.status}` as Key)}</Badge>
+              <Badge tone={plan.progress === "completed" ? "green" : plan.status === "cancelled" ? "slate" : plan.status === "approved" ? "blue" : "amber"}>{t(`progress.${plan.progress}` as Key)}</Badge>
+              <Button variant="secondary" onClick={() => printDocument(plan.title,
+                [`${patient.last_name} ${patient.first_name} · №${patient.card_number}`, formatDate(plan.created_at)],
+                [t("plan.service"), t("teeth.tooth"), t("plan.quantity"), t("pay.amount")],
+                plan.items.filter((i) => i.status !== "cancelled").map((i) => [i.name, i.tooth ? `${i.tooth} ${i.surfaces}` : "—", String(i.quantity), money(Number(i.amount))]),
+                [[t("plan.total"), money(Number(plan.total))]], "")}>{t("plan.print")}</Button>
               {editable && plan.status === "proposed" && <Button onClick={() => decide(plan, "approved")}>{t("plan.approve")}</Button>}
               {editable && plan.status !== "cancelled" && !plan.items.some((i) => ["in_progress", "completed"].includes(i.status))
                 && <Button variant="secondary" onClick={() => decide(plan, "cancelled")}>{t("item.drop")}</Button>}
             </div>}>
             <Table empty="" head={[t("plan.service"), t("teeth.tooth"), t("plan.quantity"), t("pay.amount"), "", ""]}
               rows={plan.items.map((i) => [
-                i.name, i.tooth ?? "—", i.quantity, money(i.amount),
+                i.name, i.tooth ? `${i.tooth} ${i.surfaces}` : "—", i.quantity, money(i.amount),
                 <Badge tone={i.status === "completed" ? "green" : i.status === "in_progress" ? "blue" : "slate"}>{t(`item.${i.status}` as Key)}</Badge>,
                 <div className="flex gap-1">{editable && i.next_statuses.map((s) => (
                   <Button key={s} variant="secondary" disabled={send.isPending} onClick={() => send.mutate({ path: `/treatment-items/${i.id}/status`, body: { status: s } })}>{t(ITEM_ACTION[s])}</Button>
@@ -105,14 +120,14 @@ export function Plans({ patient }: { patient: Patient }) {
   );
 }
 
-type Invoice = { id: string; number: number; total: number; paid: number; due: number; voided_at: string | null; created_at: string; items: { name: string; quantity: number }[] };
+type Invoice = { id: string; number: number; total: number; paid: number; due: number; voided_at: string | null; created_at: string; items: { name: string; quantity: number; amount: number }[] };
 type Payment = { id: string; amount: number; method: string; unused: number; created_at: string; refunds: { amount: number; reason: string }[]; refundable: { invoice_id: string | null; amount: number }[] };
 type Account = { invoices: Invoice[]; payments: Payment[]; debt: number; advance: number };
 type Billable = { id: string; name: string; tooth: number | null; amount: number };
 
 export function Money({ patient }: { patient: Patient }) {
   const { t } = useT();
-  const { can } = useMe();
+  const { can, me } = useMe();
   const money = useMoney();
   const collect = can("finance.collect", patient.branch_id);
   const approve = can("finance.approve", patient.branch_id);
@@ -164,7 +179,11 @@ export function Money({ patient }: { patient: Patient }) {
               rows={invoices.map((i) => [
                 i.number, formatDate(i.created_at), i.items.map((x) => `${x.name}${x.quantity > 1 ? ` ×${x.quantity}` : ""}`).join(", "),
                 money(i.total), money(i.paid), i.voided_at ? <Badge>{t("inv.voided")}</Badge> : <span className={i.due > 0 ? "font-semibold text-red-700" : ""}>{money(i.due)}</span>,
-                <div className="flex gap-1">
+                <div className="flex flex-wrap gap-1">
+                  {!i.voided_at && <Button variant="secondary" onClick={() => printDocument(`${t("inv.receipt")} №${i.number}`,
+                    [me.clinic.name, `${patient.last_name} ${patient.first_name} · №${patient.card_number}`, formatDate(i.created_at)],
+                    [t("plan.service"), t("plan.quantity"), t("pay.amount")], i.items.map((x) => [x.name, String(x.quantity), money(Number(x.amount))]),
+                    [[t("plan.total"), money(Number(i.total))], [t("inv.paid"), money(Number(i.paid))], [t("inv.due"), money(Number(i.due))]], t("inv.notFiscal"))}>{t("inv.print")}</Button>}
                   {collect && !i.voided_at && i.due > 0 && source && <Button variant="secondary" onClick={() => send.mutate({ path: `/payments/${source.id}/allocate`, body: { invoice_id: i.id } })}>{t("pay.useAdvance")}</Button>}
                   {approve && !i.voided_at && i.paid === 0 && <Button variant="secondary" onClick={async () => {
                     const reason = await dialog.text(t("pay.reason"));

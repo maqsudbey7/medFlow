@@ -1,5 +1,5 @@
 export interface Me {
-  user: { id: string; email: string; full_name: string; must_change_password: boolean };
+  user: { id: string; email: string; full_name: string; must_change_password: boolean; mfa_enabled: boolean };
   clinic: { id: string; name: string; timezone: string; currency: string };
   permissions: Record<string, string[] | null>;
   csrf_token: string;
@@ -18,7 +18,7 @@ export interface Allergy {
 }
 export interface Doctor {
   id: string; user_id: string; full_name: string; specialty: string | null; default_duration_min: number;
-  buffer_min: number; commission_percent: number; is_active: boolean; branch_ids: string[];
+  buffer_min: number; commission_percent: number; salary: number; per_procedure: number; is_active: boolean; branch_ids: string[];
 }
 export interface Room { id: string; branch_id: string; name: string; is_active: boolean }
 export interface Interval { weekday: number; start_time: string; end_time: string }

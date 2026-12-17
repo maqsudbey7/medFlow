@@ -13,6 +13,19 @@
 - **Bajarildi:** yangi bosh sahifa; bemorlar filtrlari; tibbiy karta (kasalliklar, dorilar, anamnez, klinik qaydlar), roziliklar, faoliyat tarixi; SVG odontogramma (H6 — stomatolog tasdig‘i kutilmoqda).
 - **Hali yo‘q:** C4 (backup), H4 (MFA), fayl/rentgen yuklash (xususiy obyekt ombori kerak), tish yozuvini qabulga bog‘lash, yuzali davolash rejasi, global filial tanlagich.
 
+## Holat (0.5.0)
+**Qo‘shildi (backend testlangan):** fayl va rentgen (bazada, 5 MB, klinikaga 200 MB), tish yozuvini qabulga bog‘lash, rejada yuza/shifokor/davomiylik,
+filial tanlagich, reja bajarilishi va chop etish, kalendar oy ko‘rinishi, takroriy qabul, kutish ro‘yxati, filial narxlari,
+ish haqi (foiz + har muolaja + maosh), kassa farqi sababi, chek, yetkazib beruvchi va xarid, partiya muddati, qo‘ng‘iroq natijasi,
+ikki bosqichli kirish, zaxira nusxasi vazifasi (sozlanmagan).
+
+**Qilinmadi**
+- Bemor portali: bemor shaxsini tasdiqlash uchun SMS xizmati kerak.
+- Click, Payme, SMS, Telegram, email (jumladan parolni email orqali tiklash): kalit va shartnoma kerak.
+- SaaS super admin va obunalar: tashqi narsaga bog‘liq emas, lekin hali qurilmagan.
+- Obyekt ombori, monitoring/ogohlantirish, yuklama sinovi, takroriy qabulni birga bekor qilish, partiya bo‘yicha sarf, kompensatsiya tarixi.
+- Stomatolog, yurist va haqiqiy telefonda tekshiruv.
+
 ## 1. Topilmalar (2026-12-18 audit, 0.3.0 holati)
 
 ### Critical

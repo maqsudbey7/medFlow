@@ -36,6 +36,7 @@ class Out(BaseModel):
 class LoginIn(Strict):
     email: text(254)
     password: Annotated[str, Field(min_length=1, max_length=128)]
+    code: Annotated[str, Field(max_length=16)] | None = None
 
 
 class PasswordChangeIn(Strict):
@@ -224,6 +225,8 @@ class DoctorIn(Strict):
     default_duration_min: Duration = 30
     buffer_min: Annotated[int, Field(ge=0, le=120, multiple_of=5)] = 0
     commission_percent: Annotated[float, Field(ge=0, le=100)] = 0
+    salary: Annotated[float, Field(ge=0, le=10**12)] = 0
+    per_procedure: Annotated[float, Field(ge=0, le=10**12)] = 0
     is_active: bool = True
 
 
@@ -235,6 +238,8 @@ class DoctorOut(BaseModel):
     default_duration_min: int
     buffer_min: int
     commission_percent: float
+    salary: float
+    per_procedure: float
     is_active: bool
     branch_ids: list[uuid.UUID]
 

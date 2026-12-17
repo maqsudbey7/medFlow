@@ -99,7 +99,8 @@ def create_invoice(db: Session, principal: Principal, data: InvoiceIn) -> dict:
                      total=sum((line["amount"] for line in lines), Decimal(0)),
                      created_by=principal.user_id)
     for line in lines:
-        line.pop("tooth", None)
+        for extra in ("tooth", "surfaces", "doctor_id", "duration_min"):
+            line.pop(extra, None)
         insert(db, "invoice_items", principal, invoice_id=invoice["id"], **line)
     audit.record(db, principal, "invoice.created", "invoice", invoice["id"],
                  total=str(invoice["total"]))
@@ -273,14 +274,16 @@ def open_shift(db: Session, principal: Principal, data: ShiftOpenIn) -> dict:
 
 
 def close_shift(db: Session, principal: Principal, shift_id: uuid.UUID,
-                counted: Decimal) -> None:
+                counted: Decimal, reason: str | None = None) -> None:
     shift = must(db, "cash_shifts", shift_id, lock=True)
     require_branch(principal, "finance.collect", shift["branch_id"])
     if shift["closed_at"]:
         raise AppError(409, "shift_closed")
     expected = _expected(db, shift)
+    if counted != expected and not reason:
+        raise AppError(409, "difference_reason_required", {"difference": str(counted - expected)})
     update(db, "cash_shifts", shift_id, closed_by=principal.user_id, counted_amount=counted,
-           expected_amount=expected)
+           expected_amount=expected, difference_reason=reason)
     db.execute(text("UPDATE cash_shifts SET closed_at = now() WHERE id = :id"), {"id": shift_id})
     audit.record(db, principal, "shift.closed", "cash_shift", shift_id,
                  expected=str(expected), counted=str(counted))

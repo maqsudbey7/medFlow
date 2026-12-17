@@ -155,7 +155,7 @@ def reminders(db: Session, principal: Principal) -> dict:
           AND a.status IN ('scheduled','confirmed') AND (:all OR a.branch_id = ANY(:branches))
         ORDER BY a.starts_at""", day=today + timedelta(days=1), **scope)
     tasks = rows(db, """
-        SELECT t.id, t.patient_id, t.title, t.due_date, p.phone,
+        SELECT t.id, t.patient_id, t.title, t.due_date, p.phone, t.category, t.outcome,
                p.last_name || ' ' || p.first_name AS patient_name
         FROM tasks t JOIN patients p ON p.id = t.patient_id
         WHERE t.done_at IS NULL AND t.due_date <= :until
@@ -232,13 +232,16 @@ def report(db: Session, principal: Principal, date_from: date, date_to: date,
         SELECT u.full_name AS name, COUNT(*) AS count,
                SUM(t.unit_price * t.quantity - t.discount) AS amount,
                COALESCE(d.commission_percent, 0) AS percent,
+               COALESCE(d.per_procedure, 0) AS per_procedure, COALESCE(d.salary, 0) AS salary,
                ROUND(SUM(t.unit_price * t.quantity - t.discount)
-                     * COALESCE(d.commission_percent, 0) / 100, 2) AS compensation
+                     * COALESCE(d.commission_percent, 0) / 100
+                     + SUM(t.quantity) * COALESCE(d.per_procedure, 0), 2) AS compensation
         FROM treatment_items t JOIN treatment_plans tp ON tp.id = t.plan_id
-        JOIN patients p ON p.id = tp.patient_id JOIN users u ON u.id = t.completed_by
-        LEFT JOIN doctors d ON d.user_id = t.completed_by
+        JOIN patients p ON p.id = tp.patient_id
+        JOIN users u ON u.id = COALESCE(t.doctor_id, t.completed_by)
+        LEFT JOIN doctors d ON d.user_id = COALESCE(t.doctor_id, t.completed_by)
         WHERE t.status = 'completed' AND {period('t.completed_at')} AND {branch('p.branch_id')}
-        GROUP BY u.full_name, d.commission_percent ORDER BY amount DESC""", **params)
+        GROUP BY u.full_name, d.commission_percent, d.per_procedure, d.salary ORDER BY amount DESC""", **params)
     return {
         "invoiced": invoiced, "collected": received - refunded, "refunded": refunded,
         "expenses": spent, "cash_result": received - refunded - spent,

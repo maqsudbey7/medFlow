@@ -16,7 +16,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 @router.post("/login", status_code=204)
 def login(data: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     ip = client_ip(request)
-    token = auth.login(db, data.email, data.password, ip)
+    token = auth.login(db, data.email, data.password, ip, data.code)
     settings = get_settings()
     response.set_cookie(SESSION_COOKIE, token, max_age=settings.session_hours * 3600,
                         httponly=True, secure=settings.cookie_secure, samesite="lax", path="/api")
@@ -36,7 +36,8 @@ def me(principal: Principal = Depends(authenticate), db: Session = Depends(get_d
     return {
         "user": {"id": principal.user.id, "email": principal.user.email,
                  "full_name": principal.user.full_name,
-                 "must_change_password": principal.user.must_change_password},
+                 "must_change_password": principal.user.must_change_password,
+                 "mfa_enabled": principal.user.totp_enabled},
         "clinic": {"id": clinic.id, "name": clinic.name, "timezone": clinic.timezone,
                    "currency": clinic.currency},
         "permissions": {code: None if branches is None else sorted(map(str, branches))

@@ -1,4 +1,8 @@
 # Changelog
+## 0.5.0 (2026-12-18)
+Fayllar, kalendar (oy, takroriy, kutish ro‘yxati), filial narxlari, ish haqi, xarid, chek, qo‘ng‘iroq natijasi, ikki bosqichli kirish,
+filial tanlagich, zaxira nusxasi vazifasi va tiklash sinovi. Migratsiya 0006.
+
 ## 0.4.0 (2026-12-18)
 Audit xatolari tuzatildi (proxy IP, login limiti, demo, filial moliyasi, rollar, laboratoriya va sarf ruxsati, rollback).
 Yangi bosh sahifa, qidiruv va bildirishnomalar, bemor filtrlari, tibbiy karta va roziliklar, interaktiv tish kartasi.

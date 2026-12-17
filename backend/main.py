@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from config import get_settings
 from database import engine
-from routers import auth, clinic, operations, patients, scheduling
+from routers import auth, clinic, extras, operations, patients, scheduling
 from utils.errors import AppError
 from web import mount_web
 
@@ -18,7 +18,7 @@ logger = logging.getLogger("medflow")
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 
 development = get_settings().environment == "development"
-app = FastAPI(title="MedFlow API", version="0.4.0",
+app = FastAPI(title="MedFlow API", version="0.5.0",
               docs_url="/api/docs" if development else None, redoc_url=None,
               openapi_url="/api/openapi.json" if development else None)
 
@@ -70,6 +70,7 @@ api.include_router(patients.router)
 api.include_router(clinic.router)
 api.include_router(scheduling.router)
 api.include_router(operations.router)
+api.include_router(extras.router)
 
 
 @api.get("/health", tags=["health"])

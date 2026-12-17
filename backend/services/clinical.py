@@ -42,20 +42,24 @@ def save_service(db: Session, principal: Principal, data: ServiceIn,
 def price_lines(db: Session, principal: Principal, lines: list[LineIn],
                 branch_id: uuid.UUID) -> list[dict]:
     """Server-side prices: the client only chooses the service, quantity and discount."""
+    from services.extras import effective_prices
+    local = effective_prices(db, principal, branch_id)
     priced = []
     for line in lines:
         service = row(db, "SELECT * FROM services WHERE id = :id AND is_active",
                       id=line.service_id)
         if not service:
             raise AppError(400, "invalid_service")
-        gross = service["price"] * line.quantity
+        price = local.get(service["id"], service["price"])
+        gross = price * line.quantity
         if line.discount > gross:
             raise AppError(400, "discount_too_large")
         if line.discount and not principal.covers("finance.approve", branch_id):
             raise forbidden("discount_not_allowed")
         priced.append({"service_id": service["id"], "name": service["name"],
-                       "quantity": line.quantity, "unit_price": service["price"],
-                       "discount": line.discount, "tooth": line.tooth,
+                       "quantity": line.quantity, "unit_price": price,
+                       "discount": line.discount, "tooth": line.tooth, "surfaces": line.surfaces,
+                       "doctor_id": line.doctor_id, "duration_min": line.duration_min,
                        "amount": gross - line.discount})
     return priced
 
@@ -97,6 +101,10 @@ def add_tooth(db: Session, principal: Principal, patient_id: uuid.UUID, data: To
     patients.get(db, principal, patient_id, "medical.edit")
     if not row(db, "SELECT 1 FROM dental_conditions WHERE id = :id", id=data.condition_id):
         raise AppError(400, "invalid_condition")
+    if data.appointment_id and not row(
+            db, "SELECT 1 FROM appointments WHERE id = :a AND patient_id = :p",
+            a=data.appointment_id, p=patient_id):
+        raise AppError(400, "invalid_appointment")
     saved = insert(db, "tooth_records", principal, patient_id=patient_id,
                    created_by=principal.user_id, **data.model_dump())
     audit.record(db, principal, "medical.tooth_recorded", "patient", patient_id,
@@ -136,6 +144,11 @@ def plans(db: Session, principal: Principal, patient_id: uuid.UUID) -> list[dict
                           "next_statuses": sorted(ITEM_STEPS[i["status"]])
                           if plan["status"] == "approved" else []}
                          for i in items if i["plan_id"] == plan["id"]]
+        live = [i["status"] for i in plan["items"] if i["status"] != "cancelled"]
+        plan["progress"] = plan["status"] if plan["status"] != "approved" else \
+            "completed" if live and all(x == "completed" for x in live) else \
+            "partial" if "completed" in live else \
+            "in_progress" if "in_progress" in live else "approved"
         plan["total"] = sum((i["amount"] for i in plan["items"] if i["status"] != "cancelled"), 0)
     audit.record(db, principal, "medical.viewed", "patient", patient_id, part="treatment_plans")
     db.commit()
@@ -148,6 +161,9 @@ def create_plan(db: Session, principal: Principal, patient_id: uuid.UUID, data: 
     plan = insert(db, "treatment_plans", principal, patient_id=patient_id, title=data.title,
                   created_by=principal.user_id)
     for line in priced:
+        if line["doctor_id"] and not row(db, "SELECT 1 FROM users WHERE id = :i",
+                                         i=line["doctor_id"]):
+            raise AppError(400, "invalid_doctor")
         line.pop("amount")
         insert(db, "treatment_items", principal, plan_id=plan["id"], **line)
     audit.record(db, principal, "plan.created", "treatment_plan", plan["id"])

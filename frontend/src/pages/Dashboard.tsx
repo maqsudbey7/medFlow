@@ -1,13 +1,13 @@
 /** Role-aware home page: a block appears only when the server sends it (i.e. is permitted). */
 import { AlertTriangle, CalendarDays, FlaskConical, Package, UsersRound, Wallet, type LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Badge, Ready, useGet, useMoney } from "../kit";
 import { useMe } from "../lib/auth";
+import { useSelectedBranch } from "../lib/branch";
 import { formatDate } from "../lib/format";
 import { useT, type Key } from "../lib/i18n";
-import type { Branch } from "../lib/types";
-import { Card, Empty, PageTitle, Select } from "../ui";
+import { Card, Empty, PageTitle } from "../ui";
 
 export type Overview = {
   today: string;
@@ -81,18 +81,11 @@ export function Dashboard() {
   const { t } = useT();
   const { me, can } = useMe();
   const money = useMoney();
-  const [branch, setBranch] = useState("");
-  const branches = useGet<Branch[]>("/branches", can("branches.view"));
+  const { branch } = useSelectedBranch();
   const data = useGet<Overview>(`/dashboard${branch ? `?branch_id=${branch}` : ""}`);
   return (
     <>
       <PageTitle title={`${t("dash.hello")}, ${me.user.full_name}`}>
-        {(branches.data?.length ?? 0) > 1 && (
-          <Select label={t("patient.branch")} value={branch} onChange={(e) => setBranch(e.target.value)}>
-            <option value="">{t("common.allBranches")}</option>
-            {branches.data!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-          </Select>
-        )}
       </PageTitle>
       <Ready queries={[data]}>{() => {
         const d = data.data!;

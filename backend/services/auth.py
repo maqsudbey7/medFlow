@@ -8,6 +8,7 @@ from database import bind_tenant
 from models import Clinic, LoginAttempt, User, UserSession
 from services import audit
 from services.access import Principal
+from services.extras import check_second_factor
 from utils.errors import AppError
 from utils.security import hash_password, new_token, token_hash, verify_password
 
@@ -23,7 +24,7 @@ def _check_rate_limit(db: Session, email: str, ip: str) -> None:
         raise AppError(429, "too_many_attempts")
 
 
-def login(db: Session, email: str, password: str, ip: str) -> str:
+def login(db: Session, email: str, password: str, ip: str, code: str | None = None) -> str:
     email = email.strip().lower()
     # Serialise attempts from one address so parallel guesses cannot bypass the limit.
     db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"login:{ip}"})
@@ -39,6 +40,19 @@ def login(db: Session, email: str, password: str, ip: str) -> str:
     bind_tenant(db, found.clinic_id)
     if db.get(Clinic, found.clinic_id).is_demo and not get_settings().demo_allowed:
         raise AppError(401, "invalid_credentials")
+    # Only reachable with the right password, so limiting per account cannot be abused by
+    # strangers, and rotating addresses does not help guess the code.
+    wrong_codes = db.scalar(select(func.count()).select_from(LoginAttempt).where(
+        LoginAttempt.email == f"mfa:{email}", LoginAttempt.created_at >
+        datetime.now(timezone.utc) - timedelta(minutes=get_settings().login_window_minutes)))
+    if wrong_codes >= 10:
+        raise AppError(429, "too_many_attempts")
+    factor = check_second_factor(db, found.user_id, code)
+    if factor != "ok":
+        if factor == "wrong":
+            db.add(LoginAttempt(email=f"mfa:{email}", ip=ip, succeeded=False))
+            db.commit()
+        raise AppError(401, "mfa_required" if factor == "required" else "wrong_code")
     token = new_token()
     now = datetime.now(timezone.utc)
     session = UserSession(clinic_id=found.clinic_id, user_id=found.user_id,

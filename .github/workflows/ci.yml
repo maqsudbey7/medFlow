@@ -70,3 +70,18 @@ jobs:
             -d '{"email":"admin","password":"admin"}' http://127.0.0.1:8000/api/v1/auth/login
       - if: failure()
         run: docker logs app
+      - name: Back up, encrypt, restore and compare
+        run: |
+          set -euo pipefail
+          pg() { docker run --rm -i --network host -e PGPASSWORD=ci-only postgres:17 "$@"; }
+          conn="-h 127.0.0.1 -U postgres"
+          pg pg_dump $conn --format=custom postgres \
+            | gpg --batch --symmetric --cipher-algo AES256 --passphrase ci-only > dump.gpg
+          pg createdb $conn restored
+          gpg --batch --decrypt --passphrase ci-only dump.gpg | pg pg_restore $conn -d restored --exit-on-error
+          sql="SELECT (SELECT count(*) FROM clinics), (SELECT count(*) FROM users),
+               (SELECT count(*) FROM patients), (SELECT count(*) FROM audit_logs),
+               (SELECT count(*) FROM pg_policies)"
+          a=$(pg psql $conn -d postgres -tAc "$sql"); b=$(pg psql $conn -d restored -tAc "$sql")
+          echo "source=$a restored=$b"
+          test "$a" = "$b"

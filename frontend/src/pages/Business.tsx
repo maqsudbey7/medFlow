@@ -3,16 +3,18 @@ import { useState } from "react";
 import { Badge, QuickForm, Ready, Section, Table, useAsk, useGet, useMoney, useSend } from "../kit";
 import { useMe } from "../lib/auth";
 import { formatDate } from "../lib/format";
+import { useSelectedBranch } from "../lib/branch";
 import { useT, type Key } from "../lib/i18n";
+import { BranchPrices, Purchasing } from "./Extras";
 import type { Branch } from "../lib/types";
 import { Button, Empty, ErrorNote, Field, PageTitle, Select } from "../ui";
 
 function useBranch(permission: string) {
   const { can } = useMe();
   const branches = useGet<Branch[]>("/branches");
-  const [choice, setChoice] = useState("");
+  const { branch, setBranch } = useSelectedBranch();
   const usable = branches.data?.filter((b) => b.is_active && can(permission, b.id)) ?? [];
-  return { branches, usable, branchId: choice || usable[0]?.id || "", setBranch: setChoice };
+  return { branches, usable, branchId: usable.find((b) => b.id === branch)?.id ?? usable[0]?.id ?? "", setBranch };
 }
 
 function BranchSelect({ branch }: { branch: ReturnType<typeof useBranch> }) {
@@ -64,6 +66,7 @@ export function Services() {
             onSubmit={(body) => send.mutateAsync({ path: "/services", body })} />
         </Section>
       )}
+      <Ready queries={[list]}>{() => <BranchPrices services={list.data!} />}</Ready>
       {manage && conditions.data && (
         <Section title={t("svc.conditions")}>
           <p className="mb-2 text-sm text-slate-600">{t("svc.conditionsHint")}</p>
@@ -105,7 +108,7 @@ export function Cash() {
                 <p className="text-sm text-slate-500">{t("cash.expected")}</p>
                 <p className="mb-3 text-3xl font-semibold tabular-nums">{money(open.expected_amount)}</p>
                 {collect && <QuickForm key={open.id} submit={t("cash.close")} busy={send.isPending}
-                  fields={[{ name: "counted_amount", label: "cash.counted", type: "number", min: "0" }]}
+                  fields={[{ name: "counted_amount", label: "cash.counted", type: "number", min: "0" }, { name: "difference_reason", label: "cash.reason", optional: true }]}
                   onSubmit={(body) => send.mutateAsync({ path: `/cash-shifts/${open.id}/close`, body })} />}
               </Section>
             ) : (
@@ -208,6 +211,7 @@ export function Inventory() {
                 onSubmit={(body) => send.mutateAsync({ path: "/inventory-items", body })} />
             </Section>
           )}
+          <Purchasing branchId={branchId} items={stock.data!} />
           <Section title={t("stock.moves")}>
             <Table empty={t("rem.none")} head={[t("cal.date"), t("stock.item"), t("stock.kind"), t("plan.quantity"), t("pay.reason"), t("audit.user")]}
               rows={moves.data!.map((m) => [formatDate(m.created_at), m.item_name, t(`stock.${m.kind}` as Key), `${m.quantity > 0 ? "+" : ""}${m.quantity} ${m.unit}`, m.reason ?? m.supplier ?? "—", m.author])} />

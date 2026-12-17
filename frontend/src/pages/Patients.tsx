@@ -11,7 +11,9 @@ import { z } from "zod";
 import { api, ApiError } from "../lib/api";
 import { useMe } from "../lib/auth";
 import { formatDate, formatPhone, normalizePhone } from "../lib/format";
+import { useSelectedBranch } from "../lib/branch";
 import { useT, type Key } from "../lib/i18n";
+import { Files } from "./Extras";
 import type { Allergy, Appointment, Branch, Page, Patient } from "../lib/types";
 import { Button, Card, Empty, ErrorNote, Field, Loading, PageTitle, Select } from "../ui";
 
@@ -23,11 +25,10 @@ export function Patients() {
   const [search, setSearch] = useState("");
   const [archived, setArchived] = useState(false);
   const [page, setPage] = useState(1);
-  const [branch, setBranch] = useState("");
+  const { branch } = useSelectedBranch();
   const [since, setSince] = useState("");
   const [sort, setSort] = useState("name");
   const money = useMoney();
-  const branches = useQuery({ queryKey: ["branches"], queryFn: () => api<Branch[]>("/branches"), enabled: can("branches.view") });
   const q = useDeferredValue(search);
   const list = useQuery({
     queryKey: ["patients", q, archived, page, branch, since, sort],
@@ -46,12 +47,6 @@ export function Patients() {
             <Field label={t("patients.search")} type="search" value={search} maxLength={100}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
           </div>
-          {(branches.data?.length ?? 0) > 1 && (
-            <Select label={t("patient.branch")} value={branch} onChange={(e) => { setBranch(e.target.value); setPage(1); }}>
-              <option value="">{t("common.allBranches")}</option>
-              {branches.data!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </Select>
-          )}
           <Field label={t("patients.from")} type="date" value={since} onChange={(e) => { setSince(e.target.value); setPage(1); }} />
           <Select label={t("patients.sort")} value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}>
             <option value="name">{t("patients.sortName")}</option>
@@ -233,7 +228,7 @@ export function PatientProfile() {
   const p = query.data;
   if (!p) return <Loading />;
   const tabs: [string, Key][] = [["info", "tab.info"]];
-  if (can("medical.view", p.branch_id)) tabs.push(["record", "tab.record"], ["teeth", "tab.teeth"], ["plans", "tab.plans"]);
+  if (can("medical.view", p.branch_id)) tabs.push(["record", "tab.record"], ["teeth", "tab.teeth"], ["plans", "tab.plans"], ["files", "tab.files"]);
   if (can("appointments.view")) tabs.push(["visits", "tab.visits"]);
   if (can("finance.view", p.branch_id)) tabs.push(["money", "tab.money"]);
   if (can("audit.view")) tabs.push(["activity", "tab.activity"]);
@@ -274,6 +269,7 @@ export function PatientProfile() {
       </div>
       {tab === "record" && <><Allergies patient={p} /><div className="h-4" /><MedicalRecord patient={p} /></>}
       {tab === "teeth" && <Odontogram patient={p} />}
+      {tab === "files" && <Files patient={p} />}
       {tab === "visits" && <PatientVisits patient={p} />}
       {tab === "activity" && <Activity patient={p} />}
       {tab === "plans" && <Plans patient={p} />}
@@ -303,7 +299,7 @@ function FollowUp({ patient }: { patient: Patient }) {
   return (
     <Section title={t("rem.newTask")}>
       <QuickForm busy={send.isPending} error={send.error}
-        fields={[{ name: "title", label: "rem.task" }, { name: "due_date", label: "rem.date", type: "date" }]}
+        fields={[{ name: "category", label: "task.category", initial: "other", options: (["confirm", "missed", "treatment", "return", "plan", "debt", "other"] as const).map((c) => [c, t(`task.${c}`)]) }, { name: "title", label: "rem.task" }, { name: "due_date", label: "rem.date", type: "date" }]}
         onSubmit={(body) => send.mutateAsync({ path: "/tasks", body: { ...body, patient_id: patient.id } })} />
       {send.isSuccess && <p role="status" className="mt-2 text-sm text-green-700">{t("common.saved")}</p>}
     </Section>

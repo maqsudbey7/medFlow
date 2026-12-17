@@ -1,6 +1,8 @@
 let csrfToken = "";
 export const setCsrfToken = (value: string) => { csrfToken = value; };
 
+export const csrfHeader = (): Record<string, string> => ({ "X-CSRF-Token": csrfToken });
+
 export class ApiError extends Error {
   constructor(public status: number, public code: string, public details: Record<string, unknown>) {
     super(code);

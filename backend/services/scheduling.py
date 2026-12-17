@@ -71,6 +71,7 @@ def list_doctors(db: Session) -> list[DoctorOut]:
     return [DoctorOut(id=d.id, user_id=d.user_id, full_name=name, specialty=d.specialty,
                       default_duration_min=d.default_duration_min, buffer_min=d.buffer_min,
                       commission_percent=float(d.commission_percent),
+                      salary=float(d.salary), per_procedure=float(d.per_procedure),
                       is_active=d.is_active and user_active,
                       branch_ids=sorted(branches.get(d.id, set())))
             for d, name, user_active in rows]
@@ -332,20 +333,44 @@ def list_appointments(db: Session, principal: Principal, date_from: date, date_t
 
 
 def create(db: Session, principal: Principal, data: AppointmentCreate) -> AppointmentOut:
+    appointment = _book(db, principal, data)
+    db.commit()
+    return _one(db, principal, appointment.id)
+
+
+def create_series(db: Session, principal: Principal, data) -> list[AppointmentOut]:
+    """Books every visit or none; the failing date is named."""
+    series_id = uuid.uuid4()
+    ids = []
+    for index in range(data.count):
+        starts = data.starts_at + timedelta(weeks=data.every_weeks * index)
+        single = AppointmentCreate(**{
+            **data.model_dump(exclude={"every_weeks", "count"}), "starts_at": starts})
+        try:
+            ids.append(_book(db, principal, single, series_id).id)
+        except AppError as error:
+            db.rollback()
+            error.details = {**error.details, "date": starts.date().isoformat()}
+            raise
+    db.commit()
+    return [_one(db, principal, i) for i in ids]
+
+
+def _book(db: Session, principal: Principal, data: AppointmentCreate,
+          series_id: uuid.UUID | None = None) -> Appointment:
     _branch(db, principal, "appointments.manage", data.branch_id)
     patient = patients.get(db, principal, data.patient_id)
     if patient.archived_at:
         raise AppError(400, "patient_archived")
     appointment = Appointment(id=uuid.uuid4(), clinic_id=principal.clinic_id,
                               branch_id=data.branch_id, patient_id=patient.id, status="scheduled",
-                              note=data.note, created_by=principal.user_id)
+                              note=data.note, created_by=principal.user_id, series_id=series_id)
     _place(db, principal, appointment, data)
     db.add(appointment)
     _flush(db)
     _log(db, principal, appointment)
     audit.record(db, principal, "appointment.created", "appointment", appointment.id)
-    db.commit()
-    return _one(db, principal, appointment.id)
+    return appointment
 
 
 def _locked(db: Session, principal: Principal, appointment_id: uuid.UUID,

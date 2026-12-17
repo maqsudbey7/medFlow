@@ -7,7 +7,7 @@ import { useT, type Key } from "../lib/i18n";
 import type { Branch, Doctor, Interval, Room, StaffUser } from "../lib/types";
 import { Button, Card, Empty, ErrorNote, Field, Loading, PageTitle, Select } from "../ui";
 
-type DoctorBody = Pick<Doctor, "user_id" | "specialty" | "default_duration_min" | "buffer_min" | "is_active" | "commission_percent">;
+type DoctorBody = Pick<Doctor, "user_id" | "specialty" | "default_duration_min" | "buffer_min" | "is_active" | "commission_percent" | "salary" | "per_procedure">;
 
 export function ScheduleSettings() {
   const { t } = useT();
@@ -68,6 +68,7 @@ function DoctorForm({ doctor, doctors, onSaved, onNew }: {
     user_id: doctor?.user_id ?? "", specialty: doctor?.specialty ?? "", is_active: doctor?.is_active ?? true,
     default_duration_min: doctor?.default_duration_min ?? 30, buffer_min: doctor?.buffer_min ?? 0,
     commission_percent: doctor?.commission_percent ?? 0,
+    salary: doctor?.salary ?? 0, per_procedure: doctor?.per_procedure ?? 0,
   });
   const update = (patch: Partial<DoctorBody>) => setValues({ ...values, ...patch });
   const save = useMutation({
@@ -89,6 +90,8 @@ function DoctorForm({ doctor, doctors, onSaved, onNew }: {
         onChange={(e) => update({ buffer_min: Number(e.target.value) })} />
       <Field label={t("set.commission")} type="number" required min={0} max={100} step={0.5} value={values.commission_percent}
         onChange={(e) => update({ commission_percent: Number(e.target.value) })} />
+      <Field label={t("set.perProcedure")} type="number" min={0} value={values.per_procedure} onChange={(e) => update({ per_procedure: Number(e.target.value) })} />
+      <Field label={t("set.salary")} type="number" min={0} value={values.salary} onChange={(e) => update({ salary: Number(e.target.value) })} />
       <div className="flex flex-wrap items-center gap-3 sm:col-span-4">
         <Button type="submit" disabled={save.isPending}>{t(doctor ? "common.save" : "set.addDoctor")}</Button>
         {doctor && <>

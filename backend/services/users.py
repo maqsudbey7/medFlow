@@ -1,7 +1,7 @@
 """Staff and role management. Nobody can grant access they do not hold themselves."""
 import uuid
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -117,6 +117,8 @@ def reset_password(db: Session, principal: Principal, user_id: uuid.UUID, passwo
     user, _ = _manageable(db, principal, user_id)
     user.password_hash = hash_password(password)
     user.must_change_password = True
+    db.execute(text("UPDATE users SET totp_enabled = false, totp_secret = NULL, "
+                    "recovery_hashes = '{}' WHERE id = :i"), {"i": user.id})
     revoke_sessions(db, user.id)
     audit.record(db, principal, "user.password_reset", "user", user.id)
     db.commit()

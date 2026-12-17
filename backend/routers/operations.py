@@ -140,7 +140,7 @@ def open_shift(data: ShiftOpenIn, p: Principal = who("finance.collect"), db: Ses
 @router.post("/cash-shifts/{shift_id}/close", status_code=204)
 def close_shift(shift_id: uuid.UUID, data: ShiftCloseIn, p: Principal = who("finance.collect"),
                 db: Session = DB):
-    finance.close_shift(db, p, shift_id, data.counted_amount)
+    finance.close_shift(db, p, shift_id, data.counted_amount, data.difference_reason)
 
 
 @router.get("/expenses")

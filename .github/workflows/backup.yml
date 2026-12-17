@@ -1,0 +1,38 @@
+# Nightly encrypted database backup. Does nothing until both repository secrets are set:
+#   BACKUP_DATABASE_URL  external connection string of the database owner
+#   BACKUP_PASSPHRASE    long random passphrase, also stored somewhere outside GitHub
+# Artifacts of a public repository can be downloaded by others (encrypted): keep the repo private.
+name: backup
+on:
+  schedule: [{cron: "0 20 * * *"}]  # 01:00 Asia/Tashkent
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check configuration
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$PASSPHRASE" ]; then
+            echo "::warning::Backup secrets are not set: NO BACKUP WAS MADE"
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+      - name: Dump and encrypt
+        if: env.SKIP != '1'
+        run: |
+          set -euo pipefail
+          docker run --rm postgres:17 pg_dump --format=custom "$DATABASE_URL" \
+            | gpg --batch --symmetric --cipher-algo AES256 --passphrase "$PASSPHRASE" \
+            > medflow.dump.gpg
+          test -s medflow.dump.gpg
+      - if: env.SKIP != '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: medflow-backup-${{ github.run_id }}
+          path: medflow.dump.gpg
+          retention-days: 30
+          if-no-files-found: error

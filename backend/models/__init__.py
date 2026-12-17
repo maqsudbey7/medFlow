@@ -49,6 +49,7 @@ class User(Base):
     email: Mapped[str]
     full_name: Mapped[str]
     password_hash: Mapped[str]
+    totp_enabled: Mapped[bool] = mapped_column(server_default=FetchedValue())
     must_change_password: Mapped[bool] = mapped_column(default=True)
     is_active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = _now()
@@ -162,6 +163,8 @@ class Doctor(Base):
     default_duration_min: Mapped[int] = mapped_column(default=30)
     buffer_min: Mapped[int] = mapped_column(default=0)
     commission_percent: Mapped[float] = mapped_column(Numeric(5, 2), default=0)
+    salary: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
+    per_procedure: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
     is_active: Mapped[bool] = mapped_column(default=True)
 
 
@@ -207,6 +210,7 @@ class Appointment(Base):
     starts_at: Mapped[datetime]
     ends_at: Mapped[datetime]
     blocked_until: Mapped[datetime]
+    series_id: Mapped[uuid.UUID | None]
     status: Mapped[str] = mapped_column(default="scheduled")
     note: Mapped[str | None]
     cancel_reason: Mapped[str | None]

@@ -5,7 +5,9 @@ import { api, ApiError } from "../lib/api";
 import { useMe } from "../lib/auth";
 import { addDays, todayIn, toMinutes, toTime, weekday, weekStart } from "../lib/calendar";
 import { formatDate, formatPhone } from "../lib/format";
+import { useSelectedBranch } from "../lib/branch";
 import { useT, type Key } from "../lib/i18n";
+import { Waitlist } from "./Extras";
 import type { Appointment, Branch, Doctor, Page, Patient, Room } from "../lib/types";
 import { Button, Card, Empty, ErrorNote, Field, Loading, PageTitle, Select } from "../ui";
 
@@ -26,17 +28,18 @@ export function Calendar() {
   const [params] = useSearchParams();
   const today = todayIn(me.clinic.timezone);
   const [date, setDate] = useState(params.get("date") ?? today);
-  const [view, setView] = useState<"day" | "week">("day");
-  const [branchChoice, setBranch] = useState("");
+  const [view, setView] = useState<"day" | "week" | "month">("day");
+  const { branch: branchChoice, setBranch } = useSelectedBranch();
   const [doctorChoice, setDoctor] = useState("");
   const [open, setOpen] = useState<Open>(null);
 
   const branches = useQuery({ queryKey: ["branches"], queryFn: () => api<Branch[]>("/branches") });
   const doctors = useQuery({ queryKey: ["doctors"], queryFn: () => api<Doctor[]>("/doctors") });
   const usable = branches.data?.filter((b) => b.is_active && can("appointments.view", b.id)) ?? [];
-  const branchId = branchChoice || usable[0]?.id || "";
-  const from = view === "day" ? date : weekStart(date);
-  const to = view === "day" ? date : addDays(from, 6);
+  const branchId = usable.find((b) => b.id === branchChoice)?.id ?? usable[0]?.id ?? "";
+  const from = view === "day" ? date : view === "week" ? weekStart(date) : weekStart(`${date.slice(0, 7)}-01`);
+  const to = view === "day" ? date : addDays(from, view === "week" ? 6 : 41);
+  const step = view === "day" ? 1 : view === "week" ? 7 : 30;
   const list = useQuery({
     queryKey: ["appointments", branchId, from, to],
     queryFn: () => api<Appointment[]>(`/appointments?date_from=${from}&date_to=${to}&branch_id=${branchId}`),
@@ -71,9 +74,9 @@ export function Calendar() {
       </PageTitle>
       <Card className="mb-4">
         <div className="flex flex-wrap items-end gap-3">
-          <Button variant="secondary" aria-label={t("common.prev")} onClick={() => setDate(addDays(date, view === "day" ? -1 : -7))}>←</Button>
+          <Button variant="secondary" aria-label={t("common.prev")} onClick={() => setDate(view === "month" ? addDays(`${date.slice(0, 7)}-01`, -1) : addDays(date, -step))}>←</Button>
           <Button variant="secondary" onClick={() => setDate(today)}>{t("cal.today")}</Button>
-          <Button variant="secondary" aria-label={t("common.next")} onClick={() => setDate(addDays(date, view === "day" ? 1 : 7))}>→</Button>
+          <Button variant="secondary" aria-label={t("common.next")} onClick={() => setDate(view === "month" ? addDays(`${date.slice(0, 7)}-01`, 31) : addDays(date, step))}>→</Button>
           <Field label={t("cal.date")} type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
           <Select label={t("patient.branch")} value={branchId} onChange={(e) => setBranch(e.target.value)}>
             {usable.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -84,7 +87,7 @@ export function Calendar() {
             </Select>
           )}
           <div className="flex gap-1 sm:ml-auto">
-            {(["day", "week"] as const).map((v) => (
+            {(["day", "week", "month"] as const).map((v) => (
               <Button key={v} variant={view === v ? "primary" : "secondary"} aria-pressed={view === v} onClick={() => setView(v)}>{t(`cal.${v}`)}</Button>
             ))}
           </div>
@@ -93,8 +96,10 @@ export function Calendar() {
       <ErrorNote error={error} onRetry={() => list.refetch()} />
       {!doctors.data || !branches.data || (branchId && !list.data) ? (!error && <Loading />)
         : inBranch.length === 0 ? <Card><Empty text={t("cal.noDoctors")} /></Card>
+          : view === "month" ? <Month from={from} month={date.slice(0, 7)} today={today} items={appointments} onPick={(day) => { setDate(day); setView("day"); }} />
           : <Grid columns={columns} onOpen={(a) => setOpen({ kind: "view", appointment: a })}
               onSlot={canBook ? (slot) => slot.date >= today && newSlot(slot) : undefined} />}
+      {branchId && <div className="mt-4"><Waitlist branchId={branchId} /></div>}
       {open?.kind === "new" && (
         <Modal title={t("cal.new")} onClose={() => setOpen(null)}>
           <Booking branchId={branchId} doctors={inBranch} slot={open.slot} patientId={params.get("patient")}
@@ -108,6 +113,25 @@ export function Calendar() {
         </Modal>
       )}
     </>
+  );
+}
+
+function Month({ from, month, today, items, onPick }: { from: string; month: string; today: string; items: Appointment[]; onPick: (day: string) => void }) {
+  const { t } = useT();
+  return (
+    <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 text-sm">
+      {[0, 1, 2, 3, 4, 5, 6].map((d) => <p key={d} className="bg-slate-50 py-1.5 text-center text-xs font-semibold text-slate-500">{t(`day.${d}` as Key).slice(0, 2)}</p>)}
+      {Array.from({ length: 42 }, (_, i) => addDays(from, i)).map((day) => {
+        const count = items.filter((a) => a.date === day && a.status !== "cancelled").length;
+        return (
+          <button key={day} onClick={() => onPick(day)} aria-label={`${formatDate(day)}: ${count}`}
+            className={`flex min-h-16 flex-col items-center gap-1 py-1.5 hover:bg-brand-50 ${day.startsWith(month) ? "bg-white" : "bg-slate-50 text-slate-400"}`}>
+            <span className={`flex h-7 w-7 items-center justify-center rounded-full tabular-nums ${day === today ? "bg-brand-600 font-bold text-white" : ""}`}>{Number(day.slice(8))}</span>
+            {count > 0 && <span className="rounded-full bg-brand-50 px-2 text-xs font-semibold text-brand-700">{count}</span>}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -258,14 +282,19 @@ function Booking({ branchId, doctors, slot, patientId, onDone }: {
   const [picked, setPicked] = useState<Patient | null | undefined>(undefined);
   const patient = picked === undefined ? preset.data ?? null : picked;
   const [note, setNote] = useState("");
+  const [repeat, setRepeat] = useState(0);
+  const [count, setCount] = useState(4);
   const [values, setValues] = useState<SlotValues>({
     ...slot, roomId: "", override: false,
     duration: doctors.find((d) => d.id === slot.doctorId)?.default_duration_min ?? 30,
   });
   const save = useMutation({
-    mutationFn: () => api<Appointment>("/appointments", "POST", {
-      ...slotBody(values), branch_id: branchId, patient_id: patient!.id, note: note.trim() || null,
-    }),
+    mutationFn: async () => {
+      const body = { ...slotBody(values), branch_id: branchId, patient_id: patient!.id, note: note.trim() || null };
+      return repeat
+        ? (await api<Appointment[]>("/appointments/series", "POST", { ...body, every_weeks: repeat, count }))[0]
+        : api<Appointment>("/appointments", "POST", body);
+    },
     onSuccess: onDone,
   });
   const submit = (e: FormEvent) => { e.preventDefault(); if (patient) save.mutate(); };
@@ -274,7 +303,14 @@ function Booking({ branchId, doctors, slot, patientId, onDone }: {
       <PatientPicker patient={patient} onPick={setPicked} />
       <SlotFields branchId={branchId} doctors={doctors} values={values} set={setValues} error={save.error as ApiError | null} />
       <Field label={t("cal.note")} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Select label={t("cal.repeat")} value={repeat} onChange={(e) => setRepeat(Number(e.target.value))}>
+          <option value={0}>{t("cal.once")}</option><option value={1}>{t("cal.weekly")}</option><option value={2}>{t("cal.biweekly")}</option><option value={4}>{t("cal.monthly")}</option>
+        </Select>
+        {repeat > 0 && <Field label={t("cal.times")} type="number" min={2} max={24} value={count} onChange={(e) => setCount(Number(e.target.value))} />}
+      </div>
       <ErrorNote error={save.error} />
+      {!!(save.error as ApiError | null)?.details.date && <p className="text-sm text-red-700">{formatDate(String((save.error as ApiError).details.date))}</p>}
       <Button type="submit" disabled={!patient || save.isPending}>{t("common.save")}</Button>
     </form>
   );

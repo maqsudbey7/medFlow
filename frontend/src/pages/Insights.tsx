@@ -1,7 +1,7 @@
 /** Reminder call list, reports and audit log. */
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Ready, Section, Table, useGet, useMoney, useSend } from "../kit";
+import { QuickForm, Ready, Section, Table, useGet, useMoney, useSend } from "../kit";
 import { useMe } from "../lib/auth";
 import { addDays, todayIn } from "../lib/calendar";
 import { formatDate, formatPhone } from "../lib/format";
@@ -11,7 +11,7 @@ import { Button, ErrorNote, Field, PageTitle, Select } from "../ui";
 
 type Reminders = {
   tomorrow: { id: string; patient_id: string; patient_name: string; phone: string; start: string; doctor_name: string; status: string }[];
-  tasks: { id: string; patient_id: string; patient_name: string; phone: string; title: string; due_date: string }[];
+  tasks: { id: string; patient_id: string; patient_name: string; phone: string; title: string; due_date: string; category: string; outcome: string | null }[];
 };
 
 const call = (phone: string) => <a className="whitespace-nowrap font-medium text-brand-700 underline" href={`tel:${phone}`}>{formatPhone(phone)}</a>;
@@ -21,6 +21,7 @@ export function Reminders() {
   const { can } = useMe();
   const data = useGet<Reminders>("/reminders");
   const send = useSend();
+  const [open, setOpen] = useState("");
   const who = (r: { patient_id: string; patient_name: string }) => <Link className="hover:underline" to={`/patients/${r.patient_id}`}>{r.patient_name}</Link>;
   return (
     <>
@@ -33,11 +34,20 @@ export function Reminders() {
               rows={data.data!.tomorrow.map((v) => [v.start, who(v), call(v.phone), v.doctor_name, t(`status.${v.status}` as Key)])} />
           </Section>
           <Section title={t("rem.tasks")}>
-            <Table empty={t("rem.none")} head={[t("rem.date"), t("cal.patient"), t("patient.phone"), t("rem.task"), ""]}
-              rows={data.data!.tasks.map((x) => [
-                formatDate(x.due_date), who(x), call(x.phone), x.title,
-                can("appointments.manage") && <Button variant="secondary" onClick={() => send.mutate({ path: `/tasks/${x.id}/done` })}>{t("rem.done")}</Button>,
-              ])} />
+            <ul className="divide-y divide-slate-100 text-sm">
+              {data.data!.tasks.length === 0 && <li className="py-3 text-slate-500">{t("rem.none")}</li>}
+              {data.data!.tasks.map((x) => (
+                <li key={x.id} className="space-y-2 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{who(x)} · {call(x.phone)}<span className="block text-xs text-slate-500">{formatDate(x.due_date)} · {t(`task.${x.category}` as Key)} · {x.title}{x.outcome ? ` · ${x.outcome}` : ""}</span></span>
+                    {can("appointments.manage") && <Button variant="secondary" aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? "" : x.id)}>{t("task.record")}</Button>}
+                  </div>
+                  {open === x.id && <QuickForm submit={t("common.save")} busy={send.isPending}
+                    fields={[{ name: "outcome", label: "task.outcome" }, { name: "next_date", label: "task.next", type: "date", optional: true }]}
+                    onSubmit={async (body) => { await send.mutateAsync({ path: `/tasks/${x.id}/follow-up`, body }); setOpen(""); }} />}
+                </li>
+              ))}
+            </ul>
           </Section>
         </>
       )}</Ready>
@@ -50,7 +60,7 @@ type Report = {
   new_patients: number; no_show_rate: number | null; lab_costs: number;
   appointments: { status: string; count: number }[];
   services: { name: string; count: number; amount: number }[];
-  doctors: { name: string; count: number; amount: number; percent: number; compensation: number }[];
+  doctors: { name: string; count: number; amount: number; percent: number; compensation: number; salary: number }[];
 };
 
 /** Excel-friendly CSV; cells that could run as formulas are neutralised. */
@@ -113,8 +123,8 @@ export function Reports() {
               <Table empty={t("rem.none")} head={[t("plan.service"), t("plan.quantity"), t("pay.amount")]} rows={r.services.map((s) => [s.name, s.count, money(s.amount)])} />
             </Section>
             <Section title={t("rep.doctors")}>
-              <Table empty={t("rem.none")} head={[t("cal.doctor"), t("plan.quantity"), t("pay.amount"), "%", t("rep.share")]}
-                rows={r.doctors.map((d) => [d.name, d.count, money(d.amount), d.percent, money(d.compensation)])} />
+              <Table empty={t("rem.none")} head={[t("cal.doctor"), t("plan.quantity"), t("pay.amount"), "%", t("rep.share"), t("rep.salary")]}
+                rows={r.doctors.map((d) => [d.name, d.count, money(d.amount), d.percent, money(d.compensation), money(Number(d.salary))])} />
             </Section>
             <Section title={t("rep.appointments")}>
               <Table empty={t("rem.none")} head={[t("teeth.condition"), t("plan.quantity")]} rows={r.appointments.map((a) => [t(`status.${a.status}` as Key), a.count])} />

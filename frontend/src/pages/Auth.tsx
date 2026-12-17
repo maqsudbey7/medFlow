@@ -9,9 +9,9 @@ type Account = { login: string; name: string };
 
 export function Login({ onDone }: { onDone: () => void }) {
   const { t } = useT();
-  const form = useForm<{ email: string; password: string }>({ defaultValues: { email: "", password: "" } });
+  const form = useForm<{ email: string; password: string; code?: string }>({ defaultValues: { email: "", password: "", code: "" } });
   const login = useMutation({
-    mutationFn: (values: { email: string; password: string }) => api("/auth/login", "POST", values),
+    mutationFn: (values: { email: string; password: string; code?: string }) => api("/auth/login", "POST", { ...values, code: values.code?.trim() || null }),
     onSuccess: onDone,
   });
   const demo = useQuery({ queryKey: ["demo"], queryFn: () => api<{ accounts: Account[] }>("/auth/demo") });
@@ -26,6 +26,9 @@ export function Login({ onDone }: { onDone: () => void }) {
             error={errors.email && t("common.required")} {...form.register("email", { required: true })} />
           <Field label={t("login.password")} type="password" autoComplete="current-password"
             error={errors.password && t("common.required")} {...form.register("password", { required: true })} />
+          {["mfa_required", "wrong_code"].includes((login.error as { code?: string } | null)?.code ?? "") && (
+            <Field label={t("login.code")} inputMode="numeric" autoComplete="one-time-code" autoFocus {...form.register("code")} />
+          )}
           <ErrorNote error={login.error} />
           <Button type="submit" className="w-full" disabled={login.isPending}>{t("login.submit")}</Button>
         </form>

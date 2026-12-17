@@ -13,6 +13,16 @@
 body { @apply bg-slate-100 text-slate-900 antialiased; }
 :focus-visible { @apply outline-2 outline-offset-2 outline-brand-600; }
 /* 16px inputs stop iOS from zooming the page on focus */
+/* printing shows only the prepared document */
+.print-area { display: none; }
+@media print {
+  body > *:not(.print-area) { display: none !important; }
+  .print-area { display: block; font-size: 12pt; color: #000; background: #fff; }
+  .print-area h1 { font-size: 16pt; font-weight: 700; }
+  .print-area table { width: 100%; border-collapse: collapse; margin: 8pt 0; }
+  .print-area th, .print-area td { border: 1px solid #999; padding: 3pt 6pt; text-align: left; }
+}
+
 @media (width < 40rem) {
   input, select, textarea { font-size: 16px !important; }
   /* tables become one card per row, each cell labelled */

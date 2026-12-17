@@ -1,13 +1,16 @@
 /** App frame: sidebar on desktop; top bar, drawer and bottom tabs on phones. */
 import {
   BarChart3, Bell, Building2, CalendarDays, CalendarCog, FlaskConical, LayoutDashboard, LogOut, Menu, Package,
-  PanelLeftClose, PanelLeftOpen, ScrollText, ShieldCheck, Stethoscope, Tags, Users, UsersRound, Wallet, X, type LucideIcon,
+  PanelLeftClose, PanelLeftOpen, KeyRound, ScrollText, ShieldCheck, Stethoscope, Tags, Users, UsersRound, Wallet, X, type LucideIcon,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { api } from "./lib/api";
 import { useMe } from "./lib/auth";
+import { useGet } from "./kit";
+import { useSelectedBranch } from "./lib/branch";
 import { useT, type Key, type Lang } from "./lib/i18n";
+import type { Branch } from "./lib/types";
 import { GlobalSearch, Notifications, Toaster } from "./HeaderTools";
 import { Loading } from "./ui";
 
@@ -26,6 +29,7 @@ const Cash = page(() => import("./pages/Business"), "Cash");
 const Lab = page(() => import("./pages/Business"), "Lab");
 const Inventory = page(() => import("./pages/Business"), "Inventory");
 const Services = page(() => import("./pages/Business"), "Services");
+const Security = page(() => import("./pages/Extras"), "Security");
 const Staff = page(() => import("./pages/Clinic"), "Staff");
 const Branches = page(() => import("./pages/Clinic"), "Branches");
 const Roles = page(() => import("./pages/Clinic"), "Roles");
@@ -53,6 +57,7 @@ const GROUPS: { title: Key; items: NavItem[] }[] = [
     { to: "/branches", label: "nav.branches", permission: "branches.view", icon: Building2, page: <Branches /> },
     { to: "/roles", label: "nav.roles", permission: "roles.manage", icon: ShieldCheck, page: <Roles /> },
     { to: "/audit", label: "nav.audit", permission: "audit.view", icon: ScrollText, page: <Audit /> },
+    { to: "/security", label: "nav.security", permission: "", icon: KeyRound, page: <Security /> },
   ] },
 ];
 
@@ -84,6 +89,8 @@ export function Shell() {
   const { me, can } = useMe();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const { branch, setBranch } = useSelectedBranch();
+  const branches = useGet<Branch[]>("/branches", can("branches.view"));
   const [mini, setMini] = useState(() => localStorage.getItem("medflow.mini") === "1");
   useEffect(() => localStorage.setItem("medflow.mini", mini ? "1" : "0"), [mini]);
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [pathname]);
@@ -91,11 +98,11 @@ export function Shell() {
     await api("/auth/logout", "POST").catch(() => {});
     window.location.assign("/");
   };
-  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(i.permission)) })).filter((g) => g.items.length);
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(i.permission)) })).filter((g) => g.items.length);
   const items = groups.flatMap((g) => g.items);
   const tabs = items.slice(0, 4);
   const guard = (permission: string, page: ReactNode) =>
-    can(permission) ? page : <Navigate to={items[0]?.to ?? "/"} replace />;
+    !permission || can(permission) ? page : <Navigate to={items[0]?.to ?? "/"} replace />;
   const initials = me.user.full_name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
   return (
@@ -110,6 +117,13 @@ export function Shell() {
           <button className="rounded-lg p-2 hover:bg-navy-800 lg:hidden" aria-label={t("cal.close")} onClick={() => setOpen(false)}><X size={20} /></button>
         </div>
         <p className={`truncate px-5 text-xs text-slate-400 ${mini ? "lg:invisible" : ""}`}>{me.clinic.name}</p>
+        {(branches.data?.length ?? 0) > 1 && (
+          <select aria-label={t("patient.branch")} value={branch} onChange={(e) => setBranch(e.target.value)}
+            className={`mx-3 mt-2 rounded-lg border border-navy-800 bg-navy-800 px-2 py-2 text-sm text-white ${mini ? "lg:hidden" : ""}`}>
+            <option value="">{t("common.allBranches")}</option>
+            {branches.data!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        )}
         <nav className="mt-2 flex-1 overflow-y-auto px-3 pb-4">
           {groups.map((group) => (
             <div key={group.title} className="mt-3 space-y-0.5">

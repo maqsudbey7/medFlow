@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router-dom";
 import "./index.css";
 import { api, ApiError, setCsrfToken } from "./lib/api";
 import { MeContext } from "./lib/auth";
+import { BranchContext } from "./lib/branch";
 import { LangContext, type Lang } from "./lib/i18n";
 import type { Me } from "./lib/types";
 import { ChangePassword, Login } from "./pages/Auth";
@@ -48,12 +49,16 @@ function Session() {
 
 function App() {
   const [lang, setLang] = useState<Lang>(() => (localStorage.getItem("medflow.lang") === "ru" ? "ru" : "uz"));
+  const [branch, setBranch] = useState(() => localStorage.getItem("medflow.branch") ?? "");
+  useEffect(() => localStorage.setItem("medflow.branch", branch), [branch]);
   useEffect(() => { localStorage.setItem("medflow.lang", lang); document.documentElement.lang = lang; }, [lang]);
   return (
     <LangContext.Provider value={{ lang, setLang }}>
-      <QueryClientProvider client={queryClient}>
-        <BrowserRouter><Session /></BrowserRouter>
-      </QueryClientProvider>
+      <BranchContext.Provider value={{ branch, setBranch }}>
+        <QueryClientProvider client={queryClient}>
+          <BrowserRouter><Session /></BrowserRouter>
+        </QueryClientProvider>
+      </BranchContext.Provider>
     </LangContext.Provider>
   );
 }

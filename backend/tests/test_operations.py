@@ -113,7 +113,7 @@ def test_cash_needs_an_open_shift_and_is_reconciled(c):
                                             "amount": "20000", "method": "cash"}))["id"]
     assert ok(c.owner.get(f"/cash-shifts?branch_id={c.branch}")) [0]["expected_amount"] == 130000
     assert c.owner.post(f"/cash-shifts/{shift}/close",
-                        {"counted_amount": "129000"}).status_code == 204
+                        {"counted_amount": "129000", "difference_reason": "sinov"}).status_code == 204
     assert code(c.owner.post(f"/expenses/{expense}/reverse", {"reason": "xato"})) == "shift_closed"
 
 

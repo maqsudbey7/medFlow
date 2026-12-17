@@ -8,7 +8,7 @@ import { formatDate } from "../lib/format";
 import { useT, type Key } from "../lib/i18n";
 import { isUpper, PERMANENT, PRIMARY, sortSurfaces, surfaceLabel, surfaceRegions, SURFACES, toothKind, type Surface, type ToothKind } from "../lib/teeth";
 import type { Patient } from "../lib/types";
-import { Button, Card, ErrorNote, Field } from "../ui";
+import { Button, Card, ErrorNote, Field, Select } from "../ui";
 
 type Finding = {
   id: string; tooth: number; surfaces: string; condition: string; color: string; marks_missing: boolean;
@@ -240,13 +240,16 @@ function ToothPanel({ patient, tooth, surfaces, setSurfaces, editable, findings,
   const ask = useAsk();
   const [condition, setCondition] = useState("");
   const [note, setNote] = useState("");
+  const [visit, setVisit] = useState("");
+  const { can } = useMe();
+  const visits = useGet<{ id: string; date: string; start: string; status: string }[]>(`/appointments?patient_id=${patient.id}`, editable && can("appointments.view"));
   if (!tooth) return <Card><p className="py-8 text-center text-sm text-slate-500">{t("teeth.hint")}</p></Card>;
   const current = findings.filter((f) => !f.retracted_at);
   const marks = conditions.find((c) => c.id === condition)?.marks_missing;
   const toggle = (s: Surface) => { const next = new Set(surfaces); if (next.has(s)) next.delete(s); else next.add(s); setSurfaces(next); };
   const save = async () => {
     try {
-      await send.mutateAsync({ path: `/patients/${patient.id}/teeth`, body: { tooth, condition_id: condition, surfaces: marks ? "" : sortSurfaces(surfaces), note: note.trim() || null } });
+      await send.mutateAsync({ path: `/patients/${patient.id}/teeth`, body: { tooth, condition_id: condition, surfaces: marks ? "" : sortSurfaces(surfaces), note: note.trim() || null, appointment_id: visit || null } });
       setCondition(""); setNote(""); setSurfaces(new Set());
     } catch { /* shown below */ }
   };
@@ -305,6 +308,12 @@ function ToothPanel({ patient, tooth, surfaces, setSurfaces, editable, findings,
               </div>
               <p className="mt-1 text-xs text-slate-500">{surfaces.size ? [...surfaces].map((s) => t(`surface.${surfaceLabel(tooth, s)}` as Key)).join(", ") : t("chart.wholeTooth")}</p>
             </>
+          )}
+          {!!visits.data?.length && (
+            <div className="mt-2"><Select label={t("teeth.visit")} value={visit} onChange={(e) => setVisit(e.target.value)}>
+              <option value="">—</option>
+              {visits.data.filter((v) => v.status !== "cancelled").map((v) => <option key={v.id} value={v.id}>{formatDate(v.date)} {v.start}</option>)}
+            </Select></div>
           )}
           <div className="mt-2"><Field label={t("cal.note")} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></div>
           <div className="mt-3 flex gap-2">
